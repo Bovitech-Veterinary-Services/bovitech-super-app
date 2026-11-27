@@ -11,12 +11,12 @@ const vcxList = () => (vcxRec().list || []).filter((x) => Bk.person(x.sid));
 const vcxFile = (x) => x.file || VCX.pre + x.name;
 function vcxSave(list) { let r = Bk.get('vcsched'); if (!r) { r = { id: 'vcsched', cfg: 'vcsched' }; Bk.list('bkcfg').push(r); } r.list = list; touch(r); save(); if (window.Sync) Sync.soon(); }
 const VCX_M = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-function vcxDay(md, near) { const m = /^([a-z]{3})-(\d{1,2})$/i.exec((md || '').trim()); if (!m) return null; const mo = VCX_M.indexOf(m[1].toLowerCase()); if (mo < 0) return null; // no year in vControl — use the year that puts it closest to today
+function vcxDay(md, near) { const m = /^([a-z]{3})[-\s]+(\d{1,2})$/i.exec((md || '').trim()); if (!m) return null; const mo = VCX_M.indexOf(m[1].toLowerCase()); if (mo < 0) return null; // no year in vControl — use the year that puts it closest to today
   const y0 = +near.slice(0, 4); let best = null; [y0 - 1, y0, y0 + 1].forEach((y) => { const d = `${y}-${String(mo + 1).padStart(2, '0')}-${String(+m[2]).padStart(2, '0')}`; const dist = Math.abs(new Date(d + 'T12:00:00') - new Date(near + 'T12:00:00')); if (!best || dist < best.dist) best = { d, dist }; }); return best.d; }
 function vcxParse(text, fname) { // → { name, ranges: [{ from, to, t1, t2, label, raw }] }
   const rows = ezCsv(text); const today = bkToday(); let name = ''; const ranges = [];
   rows.forEach((r) => { const t = r.Time || r.time || Object.values(r)[0] || ''; const ed = r['Edit Schedule Times'] || ''; if (!name && /,/.test(ed)) name = ed.split(',')[0].trim();
-    const m = /^\s*([A-Za-z]{3}-\d{1,2})\s+(\d{1,2}:\d\d)\s*-\s*([A-Za-z]{3}-\d{1,2})\s+(\d{1,2}:\d\d)\s*$/.exec(t); if (!m) return; const from = vcxDay(m[1], today); let to = vcxDay(m[3], from || today); if (from && to && to < from) to = `${+to.slice(0, 4) + 1}${to.slice(4)}`;
+    const m = /^\s*([A-Za-z]{3}[-\s]+\d{1,2})\s+(\d{1,2}:\d\d)\s*-\s*([A-Za-z]{3}[-\s]+\d{1,2})\s+(\d{1,2}:\d\d)\s*$/.exec(t); if (!m) return; const from = vcxDay(m[1], today); let to = vcxDay(m[3], from || today); if (from && to && to < from) to = `${+to.slice(0, 4) + 1}${to.slice(4)}`;
     ranges.push({ from, to, t1: m[2].padStart(5, '0'), t2: m[4].padStart(5, '0'), label: r.Label || '', raw: t }); });
   if (!name) { const f = (fname || '').replace(/\.csv$/i, '').replace(/\s*\(\d+\)$/, ''); name = f.replace(/^\d+-/, ''); }
   return { name, ranges }; }
