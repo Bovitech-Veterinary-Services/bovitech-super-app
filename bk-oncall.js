@@ -56,7 +56,7 @@ function bkRosterHtml() {
 document.addEventListener('toggle', (e) => { const d = e.target; if (d && d.dataset && d.dataset.ocr) BK.ocrClosed = !d.open; }, true);
 function bkOcPatRec() { let p = Bk.get('ocpat'); if (!p) { p = { id: 'ocpat', cfg: 'ocpat', name: 'On-call pattern', weeks: 2, start: bkWeekStart(bkToday()), grid: {} }; D.bkcfg.push(p); } return p; }
 const BK_VC_PRE = '111097-'; // vControl schedule names are the account number then the name ("111097-Jess")
-const bkVcName = (p) => { const x = typeof vcxList === 'function' && vcxList().find((y) => y.sid === p.id); return x ? vcxFile(x) : BK_VC_PRE + ((p.preferred_name || p.full_name || '').split(' ')[0]); };
+const bkVcName = (p) => { const x = typeof vcxAll === 'function' && vcxAll().find((y) => y.sid === p.id); return x ? vcxFile(x) : BK_VC_PRE + ((p.preferred_name || p.full_name || '').split(' ')[0]); };
 function bkOcVets() { const f = (document.getElementById('oc-from') || {}).value || bkToday(), t = (document.getElementById('oc-to') || {}).value || bkAdd(bkToday(), 90); const ids = new Set(); for (let d = f; d <= t; d = bkAdd(d, 1)) { const w = bkOncallWho(d); if (w) ids.add(w); } return [...ids].map((id) => Bk.person(id)).filter(Boolean); }
 function bkVcCsv(sid, from, to) { // vControl: "Time","Label" — "Nov-03 00:00 - Nov-04 23:59","On call"
   const M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']; const md = (d) => M[+d.slice(5, 7) - 1] + '-' + d.slice(8, 10); const q = (v) => `"${String(v).replace(/"/g, '""')}"`;
