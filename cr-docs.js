@@ -7,13 +7,13 @@
    The header (the vet's name, qualifications and registration, or the practice address) and the footer
    (Regards, signature, name and date) come from Settings → Templates → Signatures, for whoever signs. */
 'use strict';
-const CR_AUTO = { trading: 'Name for invoices (trading name)', client: 'Business name', pic: 'PIC', property: 'Property (farm name and address)', property_name: 'Farm name', property_address: 'Farm address', date: 'Date of the visit (dd/mm/yyyy)', date_long: 'Date of the visit (12 October 2026)', today: 'Date signed', review_date: 'Date + 12 months',
+const CR_AUTO = { cert_no: 'Certificate number (PD: date + cattle patient ID + .version)', trading: 'Name for invoices (trading name)', client: 'Business name', pic: 'PIC', property: 'Property (farm name and address)', property_name: 'Farm name', property_address: 'Farm address', date: 'Date of the visit (dd/mm/yyyy)', date_long: 'Date of the visit (12 October 2026)', today: 'Date signed', review_date: 'Date + 12 months',
   vet: 'Vet (Dr name)', vet_quals: 'Qualifications', vet_reg: 'Registration', vet_phone: 'Phone', vet_email: 'Email', signature: 'Signature picture', pd_table: 'Preg testing results table', animals: 'Patients on the record',
   bull_id: 'Bull: identification', bull_stud: 'Bull: stud identification', bull_breed: 'Bull: breed', bull_colour: 'Bull: colour', bull_age: 'Bull: age', bull_bcs: 'Bull: body condition score', bull_sc: 'Bull: scrotal circumference', bull_internal: 'Bull: internal tract', bull_external: 'Bull: external tract', bull_legs: 'Bull: legs, joints, hooves, gait', bull_head: 'Bull: head', bull_body: 'Bull: neck to hindquarters', bull_method: 'Bull: collection method', bull_conc: 'Bull: concentration', bull_motility: 'Bull: motility', bull_morph: 'Bull: morphology % normal', bull_serving: 'Bull: serving ability', bull_capacity: 'Bull: serving capacity', bull_risk: 'Bull: overall evaluation' };
 const CR_WNL = 'within normal limits';
 const CR_DOC_DEFAULTS = [
-  { id: 'doc:pd', cfg: 'doc', order: 1, name: 'PD certificate', head: 'vet', foot: 'sig', prod: 'p-cert-pd', for: 'tpl:pd', body: `<h3 style="text-align:center"><u>CERTIFICATE OF PREGNANCY DIAGNOSIS IN CATTLE</u></h3>
-<p><b>VENDOR:</b> {{trading}}<br><b>PIC:</b> {{pic}}<br><b>PROPERTY:</b> {{property}}<br><b>DATE OF PREGNANCY DIAGNOSIS:</b> {{date}}</p>
+  { id: 'doc:pd', cfg: 'doc', order: 1, name: 'PD certificate', head: 'vetleft', foot: 'sig', prod: 'p-cert-pd', for: 'tpl:pd', body: `<h3 style="text-align:center"><u>CERTIFICATE OF PREGNANCY DIAGNOSIS IN CATTLE</u></h3>
+<p><b><u>CERTIFICATE NUMBER:</u></b> {{cert_no}}<br><b><u>VENDOR:</u></b> {{trading}}<br><b><u>PIC:</u></b> {{pic}}<br><b><u>PROPERTY:</u></b> {{property_address}}<br><b><u>DATE OF PREGNANCY DIAGNOSIS:</u></b> {{date}}</p>
 <p>This is to certify that cattle belonging to the above-mentioned vendor were pregnancy tested at the stated property, on the stated date.</p>
 <p>This certificate details the pregnancy status of the below-mentioned cattle on the date of which the diagnosis was made. A diagnosis of “pregnant” or “not detectably pregnant” was made for each animal examined.</p>
 <p>Foetal loss occurring after the date of diagnosis is possible and cannot be accounted for by this certificate. Pregnancies less than six weeks of gestation may not be detectable at the time of diagnosis.</p>
@@ -66,6 +66,9 @@ const CR_DOC_DEFAULTS = [
   { id: 'doc:bio', cfg: 'doc', order: 8, name: 'Biosecurity plan', head: 'none', foot: 'none', body: CR_TPL_BIO },
 ];
 CR_DOC_DEFAULTS.forEach((d) => { d.orig = d.body; CR_CFG_DEFAULTS.push(d); });
+function crDocMigrate() { // v2.57: a PD template still on the old original wording moves to the new one (certificate number, the vet's details on the left)
+  const t = crList('crcfg').find((x) => x.id === 'doc:pd' && x.cfg === 'doc'); const def = CR_DOC_DEFAULTS[0]; if (!t || t.gone || t.body === def.body) return;
+  if (t.body === t.orig && !/\{\{cert_no\}\}/.test(t.body) && /DATE OF PREGNANCY DIAGNOSIS/.test(t.body)) { t.body = def.body; t.orig = def.body; if (t.head === 'vet') t.head = 'vetleft'; touch(t); save(); if (window.Sync) Sync.soon(); } }
 const crDocTpls = () => crList('crcfg').filter((x) => x.cfg === 'doc' && !x.gone).sort((a, b) => (a.order || 50) - (b.order || 50) || a.name.localeCompare(b.name));
 const crDocTpl = (id) => crList('crcfg').find((x) => x.id === id && x.cfg === 'doc' && !x.gone);
 
@@ -80,28 +83,37 @@ const crDMY = (d) => (d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0
 const crLongDate = (d) => (d ? bkDate(d, { day: 'numeric', month: 'long', year: 'numeric' }) : '');
 function crVetInfo(sid) { const s = ((crCfg('sigs') || {}).list || {})[sid] || {}; const p = Bk.person(sid) || {}; const full = s.name || p.full_name || '';
   return { name: full ? (/^dr\b/i.test(full) ? full : (p.role === 'vet' ? 'Dr ' : '') + full) : '', quals: s.title || '', reg: s.reg || '', phone: s.phone || ((crBrand().lines || []).find((l) => /\d{4}\s?\d{3}\s?\d{3}/.test(l)) || '0499 489 919').replace(/^phone:\s*/i, ''), email: (s.emails && s.emails.length ? s.emails.join(' · ') : s.email) || 'office@bovitech.com.au', img: s.img || '' }; }
+const crPdProcs = (r) => (r ? (r.procs || []).filter((p) => (crTpl(p.tpl) || {}).quick === 'pd') : []);
+const crPdProcOf = (r, doc) => { const L = crPdProcs(r); return (doc && doc.proc && L.find((p) => p.id === doc.proc)) || L[0] || null; };
+function crDocFarms(r) { const b = r && IDX.biz.get(r.bid); const ids = [...(r ? (r.stops || []).map((s) => s.fid) : []), ...((b && b.farmLinks) || []).map((l) => l.fid)]; return [...new Set(ids)].map((id) => IDX.farms.get(id)).filter(Boolean); }
+function crPdPatPid(r, doc) { // the cattle herd's patient ID (ezyVet) — part of the PD certificate number
+  const pr = crPdProcOf(r, doc); const pats = (r && r.patients) || []; const p = (pr && pats.find((x) => x.id === pr.pat)) || pats.find((x) => x.species === 'cattle' && x.level === 'herd') || pats.find((x) => x.species === 'cattle') || null;
+  let pid = p && p.pid; if (!pid) { const b = r && IDX.biz.get(r.bid); const q = b && (b.patientIds || []).find((x) => x.species === 'cattle'); pid = q && q.value; } return String(pid || '').replace(/\s/g, ''); }
+const crDocNo = (doc) => (doc && doc.code ? (/^BVS-/.test(doc.code) ? doc.code : `${doc.code}.${doc.ver || 1}`) : '');
 function crDocCtx(r, doc, bull) {
-  const b = r && IDX.biz.get(r.bid); const f = r && (r.stops || []).map((s) => IDX.farms.get(s.fid)).find(Boolean); const v = crVetInfo(doc.vet);
-  const pdPr = r && (r.procs || []).find((p) => (crTpl(p.tpl) || {}).quick === 'pd');
-  const c = { trading: b ? b.tradingName || b.name : '', client: b ? b.name : '', pic: b ? (b.pics || []).map((p) => p.value).filter(Boolean).join(', ') : '',
-    property_name: f ? f.name || '' : '', property_address: f ? f.address || '' : '', date: crDMY(doc.date || (r && r.date)), date_long: crLongDate(doc.date || (r && r.date)), today: crDMY(doc.signed || bkToday()),
+  const b = r && IDX.biz.get(r.bid); const vv = doc.vals || {}; const fs = crDocFarms(r); const f = (vv['Property on the certificate'] && IDX.farms.get(vv['Property on the certificate'])) || (r && (r.stops || []).map((s) => IDX.farms.get(s.fid)).find(Boolean)) || null; const v = crVetInfo(doc.vet);
+  const pdPr = crPdProcOf(r, doc); void fs;
+  const c = { cert_no: crDocNo(doc) || '(numbered when saved)', trading: b ? b.tradingName || b.name : '', client: b ? b.name : '', pic: vv['PIC on the certificate'] || (b ? (b.pics || []).map((p) => p.value).filter(Boolean).join(', ') : ''),
+    property_name: f ? f.name || '' : '', property_address: f ? f.address || f.name || '' : '', date: crDMY(doc.date || (r && r.date)), date_long: crLongDate(doc.date || (r && r.date)), today: crDMY(doc.signed || bkToday()),
     review_date: crDMY(bkAddMonths ? bkAddMonths(doc.date || (r && r.date) || bkToday(), 12) : ''), vet: v.name, vet_quals: v.quals, vet_reg: v.reg ? ` (registration ${v.reg})` : '', vet_phone: v.phone, vet_email: v.email,
-    signature: v.img ? `<img src="${v.img}" alt="Signature" style="max-height:60px">` : '', animals: r ? (r.patients || []).map((p) => crPatName(r, p.id).replace(/^\S+\s/, '')).join('; ') : '', pd_table: pdPr ? crPdTable(r, pdPr) : '' };
+    signature: v.img ? `<img src="${v.img}" alt="Signature" style="max-height:60px">` : '', animals: r ? (r.patients || []).map((p) => crPatName(r, p.id).replace(/^\S+\s/, '')).join('; ') : '', pd_table: pdPr ? crPdTable(r, pdPr, doc) : '' };
   c.property = f ? `${f.name ? '“' + f.name + '”' : ''}${f.name && f.address ? ' – ' : ''}${f.address || ''}` : '';
   if (bull) { const x = bull; Object.assign(c, { bull_id: [x.vtag && 'tag ' + x.vtag, x.brand && 'brand ' + x.brand, x.nlis && 'NLIS ' + x.nlis].filter(Boolean).join(', '), bull_stud: x.stud || 'not applicable', bull_breed: x.breed || '', bull_colour: x.colour || '', bull_age: x.age || '', bull_bcs: x.bcs ?? '', bull_sc: x.sc ?? '',
     bull_internal: x.internal || CR_WNL, bull_external: x.external || CR_WNL, bull_legs: x.legs || CR_WNL, bull_head: x.head || CR_WNL, bull_body: x.body || CR_WNL, bull_method: x.method || 'electroejaculation', bull_conc: x.conc ?? '', bull_motility: x.motility ?? '', bull_morph: x.morph === '' || x.morph == null ? 'results pending' : x.morph + '% normal',
     bull_serving: x.serving || 'not assessed', bull_capacity: x.capacity || 'not assessed', bull_risk: x.risk || 'Low risk of reduced fertility based on the findings of this examination' }); }
   return c;
 }
-function crPdTable(r, pr) { // description · status · NLIS, from the results
-  const rows = []; const an = pr.animals || []; const pat = (r.patients || []).find((p) => p.id === pr.pat) || {}; const desc = pat.level === 'mob' ? [pat.class, pat.name].filter(Boolean).join(' ') : pat.level === 'animal' ? [pat.breed, pat.class].filter(Boolean).join(' ') : '';
-  const st = (x) => (x.res === 'P' || x.res === 'H' ? 'Pregnant' : x.res === 'R' ? 'Recheck' : 'Not detectably pregnant');
-  const tagged = an.filter((x) => x.tag); const untagged = an.filter((x) => !x.tag);
-  tagged.forEach((x) => rows.push([`1 ${desc || 'head'} (tag ${x.tag})`, st(x), '']));
-  const grp = { Pregnant: 0, 'Not detectably pregnant': 0, Recheck: 0 }; untagged.forEach((x) => grp[st(x)]++); const cn = pr.counts || {}; grp.Pregnant += (+cn.P || 0) + (+cn.H || 0); grp['Not detectably pregnant'] += +cn.NDP || 0; grp.Recheck += +cn.R || 0;
-  Object.entries(grp).forEach(([k, n]) => { if (n) rows.push([`${n} ${desc || 'head'}`, k, '']); });
-  if (!rows.length) rows.push(['', '', '']);
-  return `<table class="pdt"><thead><tr><th>DESCRIPTION OF CATTLE</th><th>PREGNANCY STATUS</th><th>NLIS RFID</th></tr></thead><tbody>${rows.map((x) => `<tr><td>${h(x[0])}</td><td>${h(x[1])}</td><td>${h(x[2])}</td></tr>`).join('')}</tbody></table>`;
+function crPdDesc(r, pr, doc) { const v = doc && doc.vals && doc.vals['Description of cattle']; if (v) return v; if (pr && pr.desc) return pr.desc;
+  const pat = (r.patients || []).find((p) => p.id === (pr && pr.pat)) || {}; return pat.level === 'mob' ? [pat.class, pat.name].filter(Boolean).join(' ') : pat.level === 'animal' ? [pat.breed, pat.class].filter(Boolean).join(' ') : ''; }
+function crPdTable(r, pr, doc) { // one row per result: 'N x description' · status · every NLIS EID (from the HR5 file) one per line
+  const an = pr.animals || []; const desc = crPdDesc(r, pr, doc) || 'head';
+  const st = (res) => (res === 'P' || res === 'H' ? 'Pregnant' : res === 'R' ? 'Recheck' : 'Not detectably pregnant');
+  const grp = { Pregnant: [], 'Not detectably pregnant': [], Recheck: [] }; an.forEach((x) => grp[st(x.res)].push(x));
+  const cn = pr.counts || {}; const extra = { Pregnant: (+cn.P || 0) + (+cn.H || 0), 'Not detectably pregnant': +cn.NDP || 0, Recheck: +cn.R || 0 };
+  const rows = []; Object.keys(grp).forEach((k) => { const L = grp[k]; const n = L.length + extra[k]; if (!n) return;
+    const ids = L.map((x) => x.eid || (x.tag ? 'Tag ' + x.tag : '')).filter(Boolean); rows.push([`${n} x ${desc}`, k, ids]); });
+  if (!rows.length) rows.push(['', '', []]);
+  return `<table class="pdt"><thead><tr><th>DESCRIPTION OF CATTLE</th><th>PREGNANCY STATUS</th><th>NLIS RFID</th></tr></thead><tbody>${rows.map((x) => `<tr><td>${h(x[0])}</td><td>${h(x[1])}</td><td>${x[2].map(h).join('<br>')}</td></tr>`).join('')}</tbody></table>`;
 }
 function crDocDefault(label, c) { const l = label.toLowerCase();
   if (/^property name|^farm name/.test(l)) return c.property_name; if (/^property address|^farm address/.test(l)) return c.property_address; if (/^vendor|^owner$|trading/.test(l)) return c.trading; if (/^pic$/.test(l)) return c.pic; if (/^client$/.test(l)) return c.client; return ''; }
@@ -113,18 +125,26 @@ function crDocBodyHtml(tpl, doc, r, bull) {
     .replace(CR_FIELD_RE, (m, raw) => { const f = crDocField(raw); const v = vals[f.label]; return v != null && v !== '' ? h(v).replace(/\n/g, '<br>') : '<span class="blank">________</span>'; });
 }
 function crDocHead(tpl, doc) { const br = crBrand(); const v = crVetInfo(doc.vet); const logo = br.logo ? `<img src="${br.logo}" alt="" class="logo">` : '';
-  if (tpl.head === 'none') return ''; if (tpl.head === 'practice' || !doc.vet) return `<div class="lh">${logo}<div>${(br.lines || []).map((l, i) => (i ? h(l) : `<b style="font-size:17px">${h(l)}</b>`)).join('<br>')}</div></div>`;
+  if (tpl.head === 'none') return '';
+  if (tpl.head === 'vetleft' && doc.vet) return `<div class="lh lhl"><div><b>${h(v.name)}${v.quals ? ' ' + h(v.quals) : ''}</b>${v.reg ? '<br>Veterinary Surgeons’ Board of Western Australia<br>Registration ' + h(v.reg) : ''}<br>${h(v.phone)}<br>${h(v.email)}</div>${logo}</div>`;
+  if (tpl.head === 'practice' || !doc.vet) return `<div class="lh">${logo}<div>${(br.lines || []).map((l, i) => (i ? h(l) : `<b style="font-size:17px">${h(l)}</b>`)).join('<br>')}</div></div>`;
   return `<div class="lh">${logo}<div><b style="font-size:16px">${h((br.lines || [])[0] || 'Bovitech Veterinary Services')}</b><br>${h(v.name)}${v.quals ? ' ' + h(v.quals) : ''}${v.reg ? `<br><span style="font-size:11px">Veterinary Surgeons’ Board of Western Australia Registration ${h(v.reg)}</span>` : ''}<br>${h(v.phone)}<br>${h(v.email)}</div></div>`; }
 /* every certificate gets its own code (e.g. BVS-PD-261106-K7Q2) and a version number that goes up whenever it's changed */
 const CR_DOC_ABBR = (tpl) => { const n = String(tpl.name || 'Doc'); const m = { bbse: 'BBSE', 'fit to load': 'FTL', insurance: 'INS', 'post mortem': 'PM', 'post-mortem': 'PM', pregnan: 'PD', preg: 'PD' }; for (const [k, v] of Object.entries(m)) if (n.toLowerCase().includes(k)) return v; return n.split(/\s+/).filter(Boolean).map((w) => w[0]).join('').toUpperCase().slice(0, 4) || 'DOC'; };
-function crDocCode(tpl, doc) { const d = String(doc.signed || bkToday()).replace(/-/g, '').slice(2); const al = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; const used = new Set(crList('crrec').flatMap((r) => (r.docs || []).map((x) => x.code)).filter(Boolean)); let c;
+const crIsPdTpl = (tpl) => !!tpl && (tpl.for === 'tpl:pd' || tpl.id === 'doc:pd');
+function crDocCode(tpl, doc) { if (crIsPdTpl(tpl)) { const r = typeof CR !== 'undefined' && CR.id ? crGet('crrec', CR.id) : null; return String(doc.date || (r && r.date) || bkToday()).replace(/-/g, '') + (r ? crPdPatPid(r, doc) : ''); }
+  const d = String(doc.signed || bkToday()).replace(/-/g, '').slice(2); const al = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; const used = new Set(crList('crrec').flatMap((r) => (r.docs || []).map((x) => x.code)).filter(Boolean)); let c;
   do { c = `BVS-${CR_DOC_ABBR(tpl)}-${d}-${[...Array(4)].map(() => al[Math.floor(Math.random() * al.length)]).join('')}`; } while (used.has(c)); return c; }
 const crDocSig = (doc) => JSON.stringify([doc.vet, doc.date, doc.signed, doc.vals || {}, doc.bulls || null, doc.html || null]);
-function crDocStamp(tpl, doc, before, why) { if (!doc.code) doc.code = crDocCode(tpl, doc); if (!doc.ver) { doc.ver = 1; doc.vers = [{ v: 1, at: Date.now(), by: crMe(), why: 'Made' }]; return; }
+function crDocStamp(tpl, doc, before, why) {
+  if (crIsPdTpl(tpl)) { const base = crDocCode(tpl, doc); if (base && doc.code !== base) { // new, or the date / patient changed: the next free version of that number
+    const used = crList('crrec').flatMap((r) => (r.docs || []).filter((x) => x.id !== doc.id && x.code === base).map((x) => x.ver || 1)); const v = used.length ? Math.max(...used) + 1 : 1; const was = doc.code;
+    doc.code = base; doc.ver = v; doc.vers = [...(doc.vers || []), { v, at: Date.now(), by: crMe(), why: was ? 'Date or patient changed' : 'Made' }]; return; } }
+  if (!doc.code) doc.code = crDocCode(tpl, doc); if (!doc.ver) { doc.ver = 1; doc.vers = [{ v: 1, at: Date.now(), by: crMe(), why: 'Made' }]; return; }
   if (before != null && before !== crDocSig(doc)) { doc.ver += 1; doc.vers = [...(doc.vers || []), { v: doc.ver, at: Date.now(), by: crMe(), why: why || 'Changed' }]; } }
-const crDocIdLine = (doc) => (doc.code ? `<div class="docid">Certificate no. <b>${h(doc.code)}</b> · Version ${doc.ver || 1}${(doc.vers || []).length ? ' · ' + crDMY(new Date((doc.vers[doc.vers.length - 1] || {}).at || Date.now()).toISOString().slice(0, 10)) : ''}</div>` : '');
+const crDocIdLine = (doc) => (doc.code && /^BVS-/.test(doc.code) ? `<div class="docid">Certificate no. <b>${h(doc.code)}</b> · Version ${doc.ver || 1}${(doc.vers || []).length ? ' · ' + crDMY(new Date((doc.vers[doc.vers.length - 1] || {}).at || Date.now()).toISOString().slice(0, 10)) : ''}</div>` : '');
 function crDocFoot(tpl, doc) { if (tpl.foot === 'none') return ''; const v = crVetInfo(doc.vet); return `<div class="sig"><p>Regards,</p>${v.img ? `<img src="${v.img}" alt="Signature">` : '<div style="height:40px"></div>'}<div>${h(v.name)}${v.quals ? ' ' + h(v.quals) : ''}</div><div>${crDMY(doc.signed || bkToday())}</div></div>`; }
-const CR_DCSS = `.lh{display:flex;gap:16px;align-items:center;justify-content:space-between;border-bottom:2px solid #222;padding-bottom:8px;margin-bottom:14px}.lh>div{text-align:right}.logo{max-height:90px;max-width:200px}h3{font-size:16px;margin:18px 0 12px}table{border-collapse:collapse;width:100%;margin:8px 0}td,th{border:1px solid #444;padding:4px 6px;text-align:left;vertical-align:top}th{background:#f1f1f1;font-weight:600}.pdt th{text-align:center}.blank{color:#999}.sig{margin-top:22px}.sig img{max-height:60px;display:block;margin:4px 0}.pb{page-break-after:always;break-after:page}.docid{margin-top:16px;padding-top:6px;border-top:1px solid #bbb;font-size:11px;color:#444}ul,ol{margin:4px 0 8px 20px;padding:0}li{margin:2px 0}`;
+const CR_DCSS = `.lh{display:flex;gap:16px;align-items:center;justify-content:space-between;border-bottom:2px solid #222;padding-bottom:8px;margin-bottom:14px}.lh>div{text-align:right}.lhl{border-bottom:none}.lhl>div{text-align:left;font-size:12px;line-height:1.3}.logo{max-height:90px;max-width:200px}h3{font-size:16px;margin:18px 0 12px}table{border-collapse:collapse;width:100%;margin:8px 0}td,th{border:1px solid #444;padding:4px 6px;text-align:left;vertical-align:top}th{background:#f1f1f1;font-weight:600}.pdt th{text-align:center}.blank{color:#999}.sig{margin-top:22px}.sig img{max-height:60px;display:block;margin:4px 0}.pb{page-break-after:always;break-after:page}.docid{margin-top:16px;padding-top:6px;border-top:1px solid #bbb;font-size:11px;color:#444}ul,ol{margin:4px 0 8px 20px;padding:0}li{margin:2px 0}`;
 function crDocPage(tpl, doc, r, bull) { return `${crDocHead(tpl, doc)}${crDocBodyHtml(tpl, doc, r, bull)}${crDocFoot(tpl, doc)}${crDocIdLine(doc)}`; }
 function crDocFull(tpl, doc, r) { // the whole printable file (one page per bull for BBSE certificates)
   const bulls = tpl.perBull ? crBullsFor(r, doc) : null; const pages = bulls && bulls.length ? bulls.map((b, i) => `<div class="${i < bulls.length - 1 ? 'pb' : ''}">${crDocPage(tpl, doc, r, b)}</div>`).join('') : crDocPage(tpl, doc, r, null);
@@ -137,7 +157,14 @@ function crDocVets(r) { const all = (SBAuth.list || []).filter((s) => s.active &
 function crDocOpen(r, tplId, docId) {
   const tpl = crDocTpl(tplId); if (!tpl || !r) return; const ex = docId && (r.docs || []).find((d) => d.id === docId);
   const doc = ex ? bkClone(ex) : { id: uid('dc'), tpl: tplId, vet: (r.staff || []).find(crIsVet) || (crIsVet(crMe()) ? crMe() : (crDocVets(r)[0] || {}).id), date: r.date, signed: bkToday(), vals: {}, at: Date.now(), by: crMe() };
-  const c = crDocCtx(r, doc, null); const fields = crDocFields(tpl.body);
+  crDocMigrate(); const pdL = crIsPdTpl(tpl) ? crPdProcs(r) : []; if (pdL.length && !doc.proc) doc.proc = pdL[0].id;
+  const c = crDocCtx(r, doc, null); const fields = crDocFields(tpl.body); const bz = IDX.biz.get(r.bid); const pics = ((bz && bz.pics) || []).map((p) => p.value).filter(Boolean); const fms = crDocFarms(r); const vv0 = doc.vals || {};
+  const pdPr0 = crPdProcOf(r, doc); const pdS = pdPr0 ? crPdSummary(pdPr0) : null; const eidN = pdPr0 ? (pdPr0.animals || []).filter((x) => x.eid).length : 0; const pidOk = !crIsPdTpl(tpl) || crPdPatPid(r, doc);
+  const extraHtml = `${pdL.length > 1 ? `<div class="f"><label for="cd-proc">Which preg testing results</label><select id="cd-proc">${pdL.map((p, i) => `<option value="${p.id}" ${p.id === doc.proc ? 'selected' : ''}>${h(crPatName(r, p.pat) || 'Preg test ' + (i + 1))} — ${crPdSummary(p).n} head</option>`).join('')}</select></div>` : ''}
+    ${crIsPdTpl(tpl) ? `<div class="f"><label for="cd-desc">Description of cattle</label><input id="cd-desc" value="${h(vv0['Description of cattle'] || crPdDesc(r, pdPr0 || {}, null))}"><div class="hint">Shown as “${pdS ? pdS.P + pdS.H : 0} x …” for pregnant and “${pdS ? pdS.NDP : 0} x …” for not detectably pregnant${eidN ? `, with ${eidN} NLIS EID${eidN === 1 ? '' : 's'} from the HR5 file` : ' — no HR5 file added yet (📥 HR5 file on the preg testing procedure)'}.</div></div>` : ''}
+    ${pics.length > 1 ? `<div class="f"><label for="cd-pic">PIC on the certificate</label><select id="cd-pic"><option value="">All of them (${h(pics.join(', '))})</option>${pics.map((x) => `<option ${x === vv0['PIC on the certificate'] ? 'selected' : ''}>${h(x)}</option>`).join('')}</select></div>` : ''}
+    ${fms.length > 1 ? `<div class="f"><label for="cd-farm">Property on the certificate</label><select id="cd-farm">${fms.map((x) => `<option value="${x.id}" ${x.id === (vv0['Property on the certificate'] || ((r.stops || [])[0] || {}).fid) ? 'selected' : ''}>${h(x.name || 'Farm')}${x.address ? ' — ' + h(x.address) : ''}</option>`).join('')}</select></div>` : ''}
+    ${pidOk ? '' : '<div class="cr-warn">No cattle patient ID on this record or the business, so the certificate number is just the date. Add the herd as a patient on the record first.</div>'}`;
   const bbsePr = tpl.perBull ? (r.procs || []).find((p) => p.tpl === 'tpl:bbse') : null; if (bbsePr) doc.proc = bbsePr.id;
   const fld = (f, i) => { const v = doc.vals[f.label] ?? crDocDefault(f.label, c); if (f.long) return `<div class="f"><label for="cdf-${i}">${h(f.label)}</label><textarea id="cdf-${i}" data-cdf="${h(f.label)}" rows="4">${h(v)}</textarea></div>`;
     if (f.opts) { const other = v && !f.opts.includes(v); return `<div class="f"><label for="cdf-${i}">${h(f.label)}</label><select id="cdf-${i}" data-cdfsel="${i}"><option value="">Choose…</option>${f.opts.map((o) => `<option ${o === v ? 'selected' : ''}>${h(o)}</option>`).join('')}<option value="__other" ${other ? 'selected' : ''}>Other — type it</option></select><input data-cdf="${h(f.label)}" data-cdfo="${i}" value="${h(v)}" ${other ? '' : 'hidden'} style="margin-top:4px" aria-label="${h(f.label)} — type it"></div>`; }
@@ -145,23 +172,27 @@ function crDocOpen(r, tplId, docId) {
   openSheet(tpl.name, `<div class="grid2"><div class="f"><label for="cd-vet">Signed by</label><select id="cd-vet">${crDocVets(r).map((s) => `<option value="${s.id}" ${s.id === doc.vet ? 'selected' : ''}>${h(s.preferred_name || s.full_name)}</option>`).join('')}</select><div class="hint">The header and footer are theirs (Settings → Templates → Signatures).</div></div>
     <div class="f"><label for="cd-date">Date of the visit / examination</label><input id="cd-date" type="date" value="${h(doc.date || '')}"></div></div>
     <div class="f"><label for="cd-signed">Date signed</label><input id="cd-signed" type="date" value="${h(doc.signed || bkToday())}"></div>
+    ${extraHtml}
     ${bbsePr ? `<div class="f"><label>Bulls (one certificate each)</label><div class="cr-chks">${(bbsePr.bulls || []).map((b) => `<label class="bk-radio"><input type="checkbox" class="cd-bull" value="${b.id}" ${!doc.bulls || doc.bulls.includes(b.id) ? 'checked' : ''}> ${h(crBullName(b))}</label>`).join('') || '<span class="hint">No bulls recorded on the BBSE procedure yet — add them first.</span>'}</div></div>` : ''}
     ${fields.map(fld).join('') || '<div class="hint">Everything in this one fills in from the record.</div>'}
     ${doc.html ? '<div class="cr-warn">The finished text has been changed by hand — those changes are kept. <button type="button" class="btn small" data-act="cr-docunedit">Go back to the template</button></div>' : ''}
     <div class="hint">After saving you can print it or save it as a PDF, and change any of the finished wording (✏️ on the record).</div>`, () => {
     const g = (id) => document.getElementById(id).value; doc.vet = g('cd-vet'); doc.date = g('cd-date') || r.date; doc.signed = g('cd-signed') || bkToday();
-    document.querySelectorAll('[data-cdf]').forEach((el) => { doc.vals[el.dataset.cdf] = el.value.trim(); });
+    document.querySelectorAll('[data-cdf]').forEach((el) => { doc.vals[el.dataset.cdf] = el.value.trim(); }); crDocExtraRead(doc, r);
     if (bbsePr) doc.bulls = [...document.querySelectorAll('.cd-bull:checked')].map((x) => x.value);
     crDocStamp(tpl, doc, ex ? crDocSig(ex) : null, 'Details changed'); r.docs = (r.docs || []).filter((d) => d.id !== doc.id); r.docs.push(doc);
     if (!ex && tpl.prod && crProd(tpl.prod) && !(r.certs || []).some((x) => x.prod === tpl.prod)) r.certs = [...(r.certs || []), { prod: tpl.prod, qty: tpl.perBull ? Math.max(1, (doc.bulls || []).length) : 1 }]; /* the certificate fee */
-    touch(r); crInvSync(r); save(); Sync.soon(); setTimeout(() => { renderAll(); crPrint(crDocFull(tpl, doc, r)); }, 0); return true;
+    touch(r); crInvSync(r); save(); Sync.soon(); setTimeout(() => { renderAll(); if (typeof pdcExportSheet === 'function') pdcExportSheet(r, doc.id); else crPrint(crDocFull(tpl, doc, r)); }, 0); return true;
   }, '<button class="btn" data-act="cr-docprev" type="button">👁 Preview</button>');
   const sh = document.getElementById('sheet');
   sh.addEventListener('change', (e) => { const i = e.target.dataset.cdfsel; if (i == null) return; const o = sh.querySelector(`[data-cdfo="${i}"]`); if (e.target.value === '__other') { o.hidden = false; o.value = ''; o.focus(); } else { o.hidden = true; o.value = e.target.value; } });
   sh.addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (!el) return;
-    if (el.dataset.act === 'cr-docprev') { const d2 = bkClone(doc); d2.vet = document.getElementById('cd-vet').value; d2.date = document.getElementById('cd-date').value; d2.signed = document.getElementById('cd-signed').value; d2.vals = {}; document.querySelectorAll('[data-cdf]').forEach((x) => { d2.vals[x.dataset.cdf] = x.value.trim(); }); if (bbsePr) d2.bulls = [...document.querySelectorAll('.cd-bull:checked')].map((x) => x.value); crDocPreview(crDocFull(tpl, d2, r)); }
+    if (el.dataset.act === 'cr-docprev') { const d2 = bkClone(doc); d2.vet = document.getElementById('cd-vet').value; d2.date = document.getElementById('cd-date').value; d2.signed = document.getElementById('cd-signed').value; d2.vals = {}; document.querySelectorAll('[data-cdf]').forEach((x) => { d2.vals[x.dataset.cdf] = x.value.trim(); }); crDocExtraRead(d2, r); if (bbsePr) d2.bulls = [...document.querySelectorAll('.cd-bull:checked')].map((x) => x.value); crDocPreview(crDocFull(tpl, d2, r)); }
     if (el.dataset.act === 'cr-docunedit') { doc.html = null; el.closest('.cr-warn').remove(); toast('Back to the template wording — Save to keep that'); } });
 }
+function crDocExtraRead(doc, r) { const g = (id) => { const el = document.getElementById(id); return el ? el.value : null; }; doc.vals = doc.vals || {};
+  const pc = g('cd-proc'); if (pc) doc.proc = pc; const ds = g('cd-desc'); if (ds != null) { doc.vals['Description of cattle'] = ds.trim(); const pr = crPdProcOf(r, doc); if (pr && ds.trim()) pr.desc = ds.trim(); }
+  const pi = g('cd-pic'); if (pi != null) doc.vals['PIC on the certificate'] = pi; const fm = g('cd-farm'); if (fm != null) doc.vals['Property on the certificate'] = fm; }
 function crDocPreview(full) { const ov = document.createElement('div'); ov.className = 'cr-prev'; ov.innerHTML = `<div class="cr-prev-h"><button class="btn" data-act="cr-prevclose">‹ Close preview</button></div><iframe title="Preview"></iframe>`; document.body.appendChild(ov);
   const fr = ov.querySelector('iframe'); fr.contentWindow.document.open(); fr.contentWindow.document.write(full); fr.contentWindow.document.close(); ov.addEventListener('click', (e) => { if (e.target.closest('[data-act=cr-prevclose]')) ov.remove(); }); }
 function crDocEditText(r, docId) { // change the finished wording directly
@@ -187,9 +218,9 @@ function crClean(html) { // keep simple formatting only (no scripts, no pasted s
 }
 
 /* ---------------- the record: certificates and reports ---------------- */
-function crDocsHtml(r) {
+function crDocsHtml(r) { crDocMigrate();
   const fin = r.status === 'final'; const docs = r.docs || [];
-  return `${docs.map((d) => { const t = crDocTpl(d.tpl); return `<div class="cr-row"><b>📄 ${h(t ? t.name : 'Document')}</b><span class="hint">${d.vet ? h(Bk.pname(d.vet)) + ' · ' : ''}${crDMY(d.signed || d.date)}${t && t.perBull ? ` · ${crBullsFor(r, d).length} bull${crBullsFor(r, d).length === 1 ? '' : 's'}` : ''}${d.html ? ' · wording changed' : ''}${d.code ? ` · <b>${h(d.code)}</b> v${d.ver || 1}` : ''}</span><span style="flex:1"></span><button class="btn small" data-act="cr-docprint" data-id="${d.id}">🖨</button>${fin ? '' : `<button class="btn small" data-act="cr-docfill" data-id="${d.id}" aria-label="Change the details">✏️</button>${t && !t.perBull ? `<button class="btn small" data-act="cr-docwords" data-id="${d.id}">Wording</button>` : ''}<button class="btn small" data-act="cr-docdel" data-id="${d.id}" aria-label="Remove">🗑️</button>`}</div>`; }).join('')}
+  return `${docs.map((d) => { const t = crDocTpl(d.tpl); return `<div class="cr-row"><b>📄 ${h(t ? t.name : 'Document')}</b><span class="hint">${d.vet ? h(Bk.pname(d.vet)) + ' · ' : ''}${crDMY(d.signed || d.date)}${t && t.perBull ? ` · ${crBullsFor(r, d).length} bull${crBullsFor(r, d).length === 1 ? '' : 's'}` : ''}${d.html ? ' · wording changed' : ''}${d.code ? ` · <b>${h(crDocNo(d))}</b>${/^BVS-/.test(d.code) ? ' v' + (d.ver || 1) : ''}` : ''}</span><span style="flex:1"></span><button class="btn small" data-act="cr-docprint" data-id="${d.id}" aria-label="Print">🖨</button><button class="btn small" data-act="pdc-export" data-id="${d.id}" aria-label="Word, PDF, share or save to a folder">📤 Word / PDF</button>${fin ? '' : `<button class="btn small" data-act="cr-docfill" data-id="${d.id}" aria-label="Change the details">✏️</button>${t && !t.perBull ? `<button class="btn small" data-act="cr-docwords" data-id="${d.id}">Wording</button>` : ''}<button class="btn small" data-act="cr-docdel" data-id="${d.id}" aria-label="Remove">🗑️</button>`}</div>`; }).join('')}
   ${fin ? '' : `<div class="cr-row"><select id="cr-adddoc" aria-label="Make a certificate or report"><option value="">➕ Make a certificate or report…</option>${crDocTpls().map((t) => `<option value="${t.id}">${h(t.name)}</option>`).join('')}</select></div>`}`;
 }
 window.crDocsHtml = crDocsHtml;
@@ -272,13 +303,13 @@ function crBullReporterCsv(r, pr) { // one row per bull, the standard BULLCHECK 
 /* ---------------- Settings → Templates: the certificate and report templates ---------------- */
 function crDocTplCard() {
   return `<div class="card"><h3><span class="sp">Certificate and report templates</span><button class="btn small" data-act="cr-dtnew">➕ New</button></h3><div class="hint" style="margin-bottom:6px">Tap one to change its wording. The header (practice or vet details) and footer (Regards, signature, name, date) are added for whoever signs it.</div>
-    ${crDocTpls().map((t) => `<div class="kv bk-tap" data-act="cr-dtedit" data-id="${t.id}"><div class="v"><b>📄 ${h(t.name)}</b>${t.orig && t.body !== t.orig ? ' <span class="hint">· changed</span>' : ''}<br><span class="hint">${t.head === 'vet' ? "Vet's header" : t.head === 'practice' ? 'Practice header' : 'No header'} · ${t.foot === 'sig' ? 'signature footer' : 'no footer'} · ${crDocFields(t.body).length} box${crDocFields(t.body).length === 1 ? '' : 'es'} to fill in${t.perBull ? ' · one per bull' : ''}</span></div></div>`).join('')}</div>`;
+    ${crDocTpls().map((t) => `<div class="kv bk-tap" data-act="cr-dtedit" data-id="${t.id}"><div class="v"><b>📄 ${h(t.name)}</b>${t.orig && t.body !== t.orig ? ' <span class="hint">· changed</span>' : ''}<br><span class="hint">${t.head === 'vetleft' ? "Vet's header (details left)" : t.head === 'vet' ? "Vet's header" : t.head === 'practice' ? 'Practice header' : 'No header'} · ${t.foot === 'sig' ? 'signature footer' : 'no footer'} · ${crDocFields(t.body).length} box${crDocFields(t.body).length === 1 ? '' : 'es'} to fill in${t.perBull ? ' · one per bull' : ''}</span></div></div>`).join('')}</div>`;
 }
 window.crDocTplCard = crDocTplCard;
 function crDocTplOpen(t) {
   const isNew = !t; const x = t ? bkClone(t) : { id: 'doc:' + Date.now().toString(36), cfg: 'doc', order: 60, name: '', head: 'vet', foot: 'sig', body: '<p>[[Text::]]</p>' };
   openSheet(isNew ? 'New template' : x.name, `<div class="grid2"><div class="f"><label for="dt-name">Name</label><input id="dt-name" value="${h(x.name)}"></div><div class="f"><label for="dt-prod">Charge (price list)</label><select id="dt-prod"><option value="">No charge</option>${crProds('cert').map((p) => `<option value="${p.id}" ${p.id === x.prod ? 'selected' : ''}>${h(p.name)}</option>`).join('')}</select></div></div>
-    <div class="grid2"><div class="f"><label for="dt-head">Header</label><select id="dt-head"><option value="vet" ${x.head === 'vet' ? 'selected' : ''}>The signing vet's details and logo</option><option value="practice" ${x.head === 'practice' ? 'selected' : ''}>The practice letterhead</option><option value="none" ${x.head === 'none' ? 'selected' : ''}>None</option></select></div><div class="f"><label for="dt-foot">Footer</label><select id="dt-foot"><option value="sig" ${x.foot === 'sig' ? 'selected' : ''}>Regards, signature, name and date</option><option value="none" ${x.foot === 'none' ? 'selected' : ''}>None</option></select></div></div>
+    <div class="grid2"><div class="f"><label for="dt-head">Header</label><select id="dt-head"><option value="vetleft" ${x.head === 'vetleft' ? 'selected' : ''}>The signing vet's details on the left, logo on the right</option><option value="vet" ${x.head === 'vet' ? 'selected' : ''}>The signing vet's details and logo</option><option value="practice" ${x.head === 'practice' ? 'selected' : ''}>The practice letterhead</option><option value="none" ${x.head === 'none' ? 'selected' : ''}>None</option></select></div><div class="f"><label for="dt-foot">Footer</label><select id="dt-foot"><option value="sig" ${x.foot === 'sig' ? 'selected' : ''}>Regards, signature, name and date</option><option value="none" ${x.foot === 'none' ? 'selected' : ''}>None</option></select></div></div>
     <div class="f"><label>Wording</label>${crEditorBar('dt-body', true)}<div id="dt-body" class="cr-rich" contenteditable="true">${x.body}</div>
     <div class="hint">[[Label]] is a box to fill in, [[Label: one / two]] a choice, [[Label::]] a big box, and {{…}} is filled in automatically from the record.</div></div>`, () => {
     const g = (id) => document.getElementById(id).value; x.name = g('dt-name').trim(); if (!x.name) { toast('Give it a name'); return false; } x.head = g('dt-head'); x.foot = g('dt-foot'); x.prod = g('dt-prod') || null; x.body = crClean(document.getElementById('dt-body').innerHTML);

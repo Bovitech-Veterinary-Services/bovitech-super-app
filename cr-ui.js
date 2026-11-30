@@ -182,7 +182,7 @@ function crProcHtml(r, pr) {
     ${inputs}
     ${split ? `<div class="f"><label>Early / late cut-off (days — this many or more counts as early)</label><input type="number" min="0" data-crpr="${pr.id}" data-k="answers.cut" value="${h(a.cut || '')}"></div>` : ''}
     ${pd ? `<div class="cr-pdres"><b>Results:</b> ${c.n ? `${c.n} examined — ${c.P + c.H} pregnant${c.H ? ` (${c.H} heavy)` : ''}${c.early || c.late ? ` · early ${c.early}, late ${c.late}` : ''} · ${c.NDP} NDP${c.R ? ` · ${c.R} recheck` : ''}` : 'none yet'}
-      <div class="actions"><button class="btn primary" data-act="cr-chute" data-id="${pr.id}">🐄 Crush quick entry</button></div></div>`
+      <div class="actions"><button class="btn primary" data-act="cr-chute" data-id="${pr.id}">🐄 Crush quick entry</button>${typeof pdcHr5Btn === 'function' ? pdcHr5Btn(pr) : ''}</div>${typeof pdcProcExtra === 'function' ? pdcProcExtra(r, pr) : ''}</div>`
       : t.id === 'tpl:bbse' && typeof crBullsHtml === 'function' ? crBullsHtml(r, pr) : t.charge && t.charge.head ? `<div class="f"><label>Number of head</label><input type="number" min="0" data-crpr="${pr.id}" data-k="head" value="${pr.head || ''}"></div>` : ''}
     <div class="f"><label>Notes for this procedure</label><textarea data-crpr="${pr.id}" data-k="notes" rows="2">${h(pr.notes || '')}</textarea></div></div>`;
 }
