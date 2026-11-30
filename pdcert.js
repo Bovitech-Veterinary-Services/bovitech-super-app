@@ -1,12 +1,12 @@
-/* Bovitech Super App — v2.57: PD certificates from the Gallagher HR5 file, and Word (.docx) / PDF files for every certificate.
-   · Records → the preg testing procedure → 📥 HR5 file: each EID with its result (Pregnant / Not detectably pregnant / Recheck).
+/* Bovitech Super App — v2.57: PD certificates from the RFID file (Gallagher HR5 reader), and Word (.docx) / PDF files for every certificate.
+   · Records → Certificates (or the preg testing procedure) → 📥 RFID file: each EID with its result (Pregnant / Not detectably pregnant / Recheck).
      Results the app doesn't recognise are asked about once and remembered (Settings → Templates isn't needed).
    · Certificates and reports → 📤 Word / PDF: download the Word file and the PDF, share them (phones: email, WhatsApp, OneDrive app),
      or save both straight into a folder on this computer — e.g. a OneDrive folder, so they sync to OneDrive by themselves.
    The Word file and the PDF are made here in the app from the certificate's wording (no internet needed). */
 'use strict';
 
-/* ---------------- the HR5 file ---------------- */
+/* ---------------- the RFID file (from the HR5 reader) ---------------- */
 const PDC_P = /^(p|preg|pregnant|dp|in ?calf|ic|pic|yes|y|positive|pos|\+)$/i;
 const PDC_N = /^(ndp|n\.d\.p\.?|empty|e|mt|np|not ?(detectably )?preg(nant)?|no|n|dry|open|negative|neg|-)$/i;
 const PDC_RC = /^(r|recheck|re-check|\?|unsure)$/i;
@@ -19,7 +19,7 @@ function pdcCsvRows(text) { const rows = []; let row = [], cur = '', q = false; 
   if (cur !== '' || row.length) { row.push(cur); rows.push(row); } return rows.filter((r) => r.some((x) => String(x).trim())); }
 const pdcEid = (v) => { const raw = String(v || '').trim(); const d = raw.replace(/\D/g, ''); if (d.length === 15) return d.slice(0, 3) + ' ' + d.slice(3); return d.length >= 8 ? raw : ''; };
 function pdcParse(text) {
-  const rows = pdcCsvRows(text); const hi = rows.findIndex((r) => r.some((x) => /electronic id|\beid\b|rfid/i.test(x))); if (hi < 0) throw new Error('No "Electronic ID" column — is this the HR5 session file?');
+  const rows = pdcCsvRows(text); const hi = rows.findIndex((r) => r.some((x) => /electronic id|\beid\b|rfid/i.test(x))); if (hi < 0) throw new Error('No "Electronic ID" column — is this the RFID file from the reader?');
   const H = rows[hi].map((x) => String(x).trim()); const col = (re, not) => H.findIndex((x, i) => i !== not && re.test(x));
   const cE = col(/electronic id|\beid\b|rfid/i); const cT = col(/tag number|visual|\bvid\b|management tag|^tag$/i, cE); const cD = col(/^date|time/i); const cG = col(/draft/i); const cN = col(/^notes?$/i); const cS = col(/\bpd\b|preg|status|result/i, cE);
   const out = []; rows.slice(hi + 1).forEach((r) => { const eid = pdcEid(r[cE]); if (!eid) return; out.push({ eid, tag: cT >= 0 ? String(r[cT] || '').trim() : '', raw: cS >= 0 ? String(r[cS] || '').trim() : '', at: cD >= 0 ? String(r[cD] || '').trim() : '', grp: cG >= 0 ? String(r[cG] || '').trim() : '', note: cN >= 0 ? String(r[cN] || '').trim() : '' }); });
@@ -33,7 +33,7 @@ async function pdcImport(r, pr, file) {
     if (!ok) return; all = ASK_FORM.all || 'P'; }
   const unk = [...new Set(p.rows.filter((x) => !all && x.raw && pdcStatus(x.raw) === '?').map((x) => x.raw))];
   if (unk.length) { // results the app doesn't know yet: asked once, remembered for next time
-    const ok = await askBox('What do these results mean?', `<p>The HR5 file has result${unk.length === 1 ? '' : 's'} the app doesn't know yet. Choose what each means — it's remembered for next time.</p>${unk.map((u, i) => `<div class="f"><label for="pdcu-${i}">“${h(u)}” (${p.rows.filter((x) => x.raw === u).length} head)</label><select id="pdcu-${i}" data-ask="u${i}"><option value="P">Pregnant</option><option value="NDP">Not detectably pregnant</option><option value="R">Recheck</option><option value="-">Leave these out</option></select></div>`).join('')}`, 'Save and add', false, 'Cancel');
+    const ok = await askBox('What do these results mean?', `<p>The RFID file has result${unk.length === 1 ? '' : 's'} the app doesn't know yet. Choose what each means — it's remembered for next time.</p>${unk.map((u, i) => `<div class="f"><label for="pdcu-${i}">“${h(u)}” (${p.rows.filter((x) => x.raw === u).length} head)</label><select id="pdcu-${i}" data-ask="u${i}"><option value="P">Pregnant</option><option value="NDP">Not detectably pregnant</option><option value="R">Recheck</option><option value="-">Leave these out</option></select></div>`).join('')}`, 'Save and add', false, 'Cancel');
     if (!ok) return; let c = crCfg('pdmap'); if (!c) { c = { id: 'pdmap', cfg: 'pdmap', name: 'HR5 results', map: {} }; D.crcfg.push(c); } c.map = { ...(c.map || {}) }; unk.forEach((u, i) => { c.map[u.toLowerCase()] = ASK_FORM['u' + i] || 'P'; }); touch(c); }
   const seen = new Map(); p.rows.forEach((x) => seen.set(x.eid, x)); const dup = p.rows.length - seen.size; // scanned twice: the last scan counts
   pr.animals = pr.animals || []; let add = 0, upd = 0, skip = 0;
@@ -43,10 +43,15 @@ async function pdcImport(r, pr, file) {
   touch(r); if (typeof crInvSync === 'function') crInvSync(r); save(); Sync.soon(); renderAll();
   const c = crPdSummary(pr); toast(`${file.name}: ${add} added${upd ? `, ${upd} changed` : ''}${skip ? `, ${skip} left out` : ''}${dup ? ` (${dup} scanned twice — the last scan counts)` : ''} · now ${c.P + c.H} pregnant, ${c.NDP} NDP${c.R ? `, ${c.R} recheck` : ''}`);
 }
-function pdcHr5Btn(pr) { return `<label class="btn small" style="cursor:pointer" title="The session file from the Gallagher HR5 reader (.csv): EIDs with their pregnancy result">📥 HR5 file<input type="file" accept=".csv,text/csv,text/plain" data-pdchr5="${pr.id}" hidden></label>`; }
-function pdcProcExtra(r, pr) { const n = (pr.animals || []).filter((x) => x.eid).length; const last = (pr.hr5 || []).slice(-1)[0];
-  return `<div class="f" style="margin-top:6px"><label for="pdc-desc-${pr.id}">Description of cattle (for the certificate)</label><input id="pdc-desc-${pr.id}" data-crpr="${pr.id}" data-k="desc" value="${h(pr.desc || '')}"></div>
+function pdcHr5Btn(pr) { return `<label class="btn small" style="cursor:pointer" title="The session file from the RFID reader (Gallagher HR5, .csv): EIDs with their pregnancy result">📥 RFID file<input type="file" accept=".csv,text/csv,text/plain" data-pdchr5="${pr.id}" hidden></label>`; }
+function pdcProcExtra(r, pr, sfx = '') { const n = (pr.animals || []).filter((x) => x.eid).length; const last = (pr.hr5 || []).slice(-1)[0];
+  return `<div class="f" style="margin-top:6px"><label for="pdc-desc-${pr.id}${sfx}">Description of cattle (for the certificate)</label><input id="pdc-desc-${pr.id}${sfx}" data-crpr="${pr.id}" data-k="desc" value="${h(pr.desc || '')}"></div>
     ${n ? `<div class="cr-row"><span class="hint">${n} NLIS EID${n === 1 ? '' : 's'}${last ? ` · last file ${h(last.file)}` : ''}</span><span style="flex:1"></span><button class="btn small" data-act="pdc-eids" data-pr="${pr.id}">👁 EIDs and results</button></div>` : ''}`; }
+function pdcCertBlock(r) { if (!r || r.status === 'final') return ''; const L = typeof crPdProcs === 'function' ? crPdProcs(r) : [];
+  return `<div class="cr-item pdc-block"><div class="lbl">Preg testing results for the PD certificate</div>${L.length ? L.map((pr, i) => { const c = crPdSummary(pr); return `${L.length > 1 ? `<div class="hint" style="margin-top:4px"><b>${h(crPatName(r, pr.pat) || 'Preg test ' + (i + 1))}</b></div>` : ''}
+    <div class="cr-row">${pdcHr5Btn(pr)}<span class="hint">${c.n ? `${c.n} examined — ${c.P + c.H} pregnant · ${c.NDP} not detectably pregnant${c.R ? ` · ${c.R} recheck` : ''}` : 'No results yet'}</span></div>${pdcProcExtra(r, pr, 'c')}`; }).join('')
+    : `<div class="cr-row"><label class="btn small" style="cursor:pointer">📥 RFID file<input type="file" accept=".csv,text/csv,text/plain" data-pdchr5="__new" hidden></label><span class="hint">Adds a preg testing procedure to this record with the results from the file.</span></div>`}</div>`; }
+window.pdcCertBlock = pdcCertBlock;
 function pdcEidsOpen(r, pr) { const L = (pr.animals || []).filter((x) => x.eid);
   openSheet(`NLIS EIDs — ${L.length} head`, `<div class="hint" style="margin-bottom:6px">Change a result or take an animal off. Saved when you tap Save.</div>
     <div class="actions" style="margin-bottom:6px"><button type="button" class="btn small" data-act="pdc-eidall" data-v="P">All pregnant</button><button type="button" class="btn small" data-act="pdc-eidall" data-v="NDP">All NDP</button></div>
@@ -222,4 +227,8 @@ document.addEventListener('click', async (e) => {
   } catch (x) { console.warn(x); toast(x.message || "Couldn't make the files"); }
   el.disabled = false; el.textContent = was;
 });
-document.addEventListener('change', (e) => { const t = e.target; if (!t || !t.dataset || !t.dataset.pdchr5) return; const r = typeof CR !== 'undefined' && CR.id ? crGet('crrec', CR.id) : null; const pr = r && (r.procs || []).find((p) => p.id === t.dataset.pdchr5); const f = t.files && t.files[0]; t.value = ''; if (pr && f) pdcImport(r, pr, f); });
+document.addEventListener('change', (e) => { const t = e.target; if (!t || !t.dataset || !t.dataset.pdchr5) return; const r = typeof CR !== 'undefined' && CR.id ? crGet('crrec', CR.id) : null; if (!r) return; const f = t.files && t.files[0]; t.value = ''; if (!f) return;
+  let pr = (r.procs || []).find((p) => p.id === t.dataset.pdchr5);
+  if (!pr && t.dataset.pdchr5 === '__new') { const tp = (typeof crTpls === 'function' ? crTpls() : []).find((x) => x.quick === 'pd'); if (!tp) { toast('No preg testing procedure template'); return; } const pats = r.patients || []; const pat = pats.find((x) => x.species === 'cattle') || pats[0];
+    pr = { id: uid('pr'), tpl: tp.id, pat: pat ? pat.id : null, answers: {}, head: 0, animals: [] }; r.procs = [...(r.procs || []), pr]; }
+  if (pr) pdcImport(r, pr, f); });

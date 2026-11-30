@@ -342,7 +342,7 @@ const SupaSync = {
     if (!SBAuth.s || !SBAuth.staff) { this.set(SBAuth.staff ? 'signin' : 'setup'); if (interactive || !SBAuth.staff) showLogin(); return; }
     this.busy = true; this.set('syncing');
     try {
-      let changes = 0;
+      let changes = 0; this.quiet = 0;
       for (let round = 0; round < 4; round++) {
         changes += await this.pull();
         const refused = await this.push();
@@ -351,7 +351,7 @@ const SupaSync = {
       }
       if (D.contacts.length) D.firstRun = false;
       D.sync.last = Date.now(); D.sync.fileId = 'supabase';
-      if (changes || !S.migDone) { S.migDone = true; photoCache.clear(); JOBS_CACHE = null; reindex(); logChanges(); migrate(); logChanges('Automatic update'); baseline(); renderAll(); if (pendingCount()) this.soon(); }
+      if (changes || !S.migDone) { S.migDone = true; photoCache.clear(); JOBS_CACHE = null; reindex(); logChanges(); migrate(); logChanges('Automatic update'); baseline(); if (this.quiet && this.quiet >= changes && !(S.tab === 'book')) { /* only day sheets / the Scheduling log changed: nothing on this page to redraw */ } else if (typeof bgRender === 'function') bgRender(); else renderAll(); if (pendingCount()) this.soon(); }
       save(); this.set(D.conflicts.length ? 'conflict' : 'ok');
       if (typeof GContacts !== 'undefined') GContacts.maybeRun(); // caller photos, on the one device that does them
       { // texts sent / replies (only once 03-sms.sql has been run) — for the 💬 Communications tab, contact pages and Scheduling
@@ -374,7 +374,7 @@ const SupaSync = {
     let lastSeq = 0, maxAt = since, changes = 0, rows;
     do {
       rows = await rpc('pull_records', { k: Dev.k(), since: from, after_seq: lastSeq, lim: 500 });
-      rows.forEach((r) => { changes += this.apply(r); lastSeq = r.seq; if (Date.parse(r.updated_at) > Date.parse(maxAt)) maxAt = r.updated_at; });
+      rows.forEach((r) => { const n = this.apply(r); changes += n; if (n && (r.kind === 'bksheet' || r.kind === 'bklog')) this.quiet = (this.quiet || 0) + n; lastSeq = r.seq; if (Date.parse(r.updated_at) > Date.parse(maxAt)) maxAt = r.updated_at; });
     } while (rows.length === 500);
     D.sync.since = maxAt;
     return changes;

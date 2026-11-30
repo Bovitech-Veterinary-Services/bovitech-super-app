@@ -76,7 +76,7 @@ async function crPickBiz() { // choose the client for a new record — search on
 /* ---------------- one record ---------------- */
 function crSel(k, val, opts, attrs) { return `<select ${attrs || ''} data-k="${k}">${opts.map(([v, l]) => `<option value="${h(v)}" ${String(v) === String(val ?? '') ? 'selected' : ''}>${h(l)}</option>`).join('')}</select>`; }
 function crBkTimes(r) { const b = r && r.bkId && Bk.list('bookings').find((x) => x.id === r.bkId); return b && b.start ? { start: b.start, end: bkHHMM(bkMin(b.start) + (b.mins || 60)) } : null; }
-function crTimeIn(k, v, r) { const bt = crBkTimes(r); const bv = bt && bt[k]; return `<input type="time" data-crf="${k}" value="${h(v || '')}" step="300" ${bv ? `data-booked="${bv}"` : ''} aria-label="${k === 'start' ? 'Start on farm' : 'Finish on farm'}">${bv ? `<button type="button" class="btn small cr-bkt" data-act="cr-bktime" data-k="${k}" data-v="${bv}">📅 ${k === 'start' ? 'Booked start' : 'Booked finish'} (${h(bkTime(bkMin(bv)))})</button>` : ''}`; }
+function crTimeIn(k, v, r) { const bt = crBkTimes(r); const bv = bt && bt[k]; return `<input type="time" data-crf="${k}" value="${h(v || '')}" step="300" ${bv ? `data-booked="${bv}"` : ''} aria-label="${k === 'start' ? 'Start of appointment' : 'End of appointment'}">${bv ? `<button type="button" class="btn small cr-bkt" data-act="cr-bktime" data-k="${k}" data-v="${bv}">📅 ${k === 'start' ? 'Booked start' : 'Booked finish'} (${h(bkTime(bkMin(bv)))})</button>` : ''}`; }
 function crShareHtml(r) { const nb = crNeighbours(r); return ['prev', 'next'].map((d) => { const n = nb[d]; if (!n || n.base || !(n.close || []).length) return ''; const L = d === 'prev' ? 'Appointment before' : 'Appointment after';
   return `<div class="cr-share" style="margin-top:4px">🤝 <b>${L}:</b> ${n.bid ? `<a href="#" class="golink" data-act="cr-biz" data-id="${h(n.bid)}">${h(n.who)}</a>` : h(n.who)} (${bkTime(n.s)}–${bkTime(n.e)}) is close by — ${n.viaBase ? '<b>no shared travel</b>' : `<b>${crFees().nearPct}% off travel</b>`}<label class="bk-radio" style="display:flex;margin:2px 0 0 22px"><input type="checkbox" data-crf="viaBase.${d}" ${n.viaBase ? 'checked' : ''}> We went back to homebase in between${n.guess ? ' <span class="hint">(likely — there was time)</span>' : ''}</label></div>`; }).join(''); }
 function crEditHtml(r) {
@@ -93,7 +93,7 @@ function crEditHtml(r) {
   <div class="card cr-sec" data-sec="visit"><h3>Visit</h3>
     <div class="grid2"><div class="f"><label>Date</label><input type="date" data-crf="date" value="${h(r.date)}"></div><div class="f"><label>Appointment type</label><select data-crf="type">${Bk.cfg('type').map((x) => `<option value="${x.id}" ${x.id === r.type ? 'selected' : ''}>${h(x.name)}</option>`).join('')}</select></div></div>
     <div class="f"><label>Vets and techs</label><div class="cr-chks">${ppl.map((s) => `<label class="bk-radio"><input type="checkbox" data-crstaff="${s.id}" ${(r.staff || []).includes(s.id) ? 'checked' : ''}> ${h(s.preferred_name || s.full_name)}</label>`).join('')}</div></div>
-    <div class="grid2"><div class="f"><label>Start on farm</label>${crTimeIn('start', r.start, r)}</div><div class="f"><label>Finish on farm</label>${crTimeIn('end', r.end, r)}</div></div>
+    <div class="grid2"><div class="f"><label>Start of appointment</label>${crTimeIn('start', r.start, r)}</div><div class="f"><label>End of appointment</label>${crTimeIn('end', r.end, r)}</div></div>
     <div class="f"><label>Breaks (not charged)</label>${(r.breaks || []).map((x, i) => `<div class="cr-row"><input type="number" min="0" step="5" data-crbr="${i}" value="${+x.mins || 0}" style="width:90px" aria-label="Break minutes"> min${x.lunch ? ' (lunch)' : ''} <button class="btn small" data-act="cr-brdel" data-i="${i}" aria-label="Remove break">🗑️</button></div>`).join('')}<button class="btn small" data-act="cr-bradd">➕ Break</button></div>
     <div class="hint">Time worked: <b>${worked ? bkDur(worked) : '—'}</b>${(r.breaks || []).length ? ' (breaks taken off)' : ''}</div>
   </div>
@@ -125,7 +125,8 @@ function crEditHtml(r) {
   <div class="card cr-sec" data-sec="fus"><h3><span class="sp">Follow-ups</span><button class="btn small" data-act="cr-fuadd">➕ Follow-up</button></h3>${Bk.list('followups').filter((f) => !f.gone && f.rec === r.id).map((f) => `<div class="kv bk-tap" data-act="cr-fuopen" data-id="${f.id}"><div class="v"><b>${h((Bk.get(f.type) || {}).name || 'Follow-up')}</b> — due ${bkDate(f.due)}${f.status === 'done' ? ' ✓ done' : ''}${f.notes ? `<br><span class="hint">${h(f.notes)}</span>` : ''}</div></div>`).join('') || '<div class="hint">None.</div>'}</div>
   <div class="card cr-sec" data-sec="links"><h3>Related records</h3>${(r.links || []).map((id) => { const o = crGet('crrec', id); return o ? `<div class="cr-row"><a href="#" data-act="cr-open" data-id="${o.id}">${bkDate(o.date)} — ${h(Bk.type(o.type).name)}${(o.procs || []).length ? ' · ' + h(o.procs.map((p) => (crTpl(p.tpl) || {}).name).join(', ')) : ''}</a> <button class="btn small" data-act="cr-unlink" data-id="${id}" aria-label="Unlink">🗑️</button></div>` : ''; }).join('') || '<div class="hint">None linked.</div>'}
     ${crList('crrec').some((o) => !o.gone && o.bid === r.bid && o.id !== r.id && !(r.links || []).includes(o.id)) ? `<div class="cr-row"><select id="cr-link" aria-label="Link a related record"><option value="">🔗 Link an earlier record for this client…</option>${crList('crrec').filter((o) => !o.gone && o.bid === r.bid && o.id !== r.id && !(r.links || []).includes(o.id)).sort((a, c) => c.date.localeCompare(a.date)).map((o) => `<option value="${o.id}">${bkDate(o.date)} — ${h(Bk.type(o.type).name)}</option>`).join('')}</select></div>` : ''}</div>
-  ${crInvPreview(r)}
+  ${typeof recAttHtml === 'function' ? recAttHtml(r) : ''}
+  <div class="cr-sec cr-invsec" data-sec="inv">${crInvPreview(r)}</div>
   <div class="actions" style="margin:10px 0 30px">${fin ? '' : `<button class="btn primary" data-act="cr-final">✓ Finalise record</button>`}<button class="btn" data-act="cr-del" style="color:var(--red)">Delete record</button></div>
   </div>`;
 }
@@ -157,7 +158,7 @@ function crLabourHtml(r, fin) { /* v2.43: was additional labour used? → how ma
 function crWarnings(r) {
   const w = []; const t = Bk.type(r.type);
   if (!r.bid) w.push('Choose the client');
-  if (!r.start || !r.end) w.push('Enter the start and finish times on farm');
+  if ((!r.start || !r.end) && Bk.type(r.type).where !== 'none') w.push('Enter the start and end times of the appointment');
   if (t.where === 'farm' && !r.routeOk) w.push('Confirm the route actually taken (Farms visited) before it goes for billing');
   if (t.where === 'farm' && crTravel(r).some((x) => x.km == null)) w.push('A farm has no return km saved — add it on the farm, or travel is left off');
   const inv = crInvFor(r); if (inv && (inv.lines || []).some((l) => !(+l.price) && (crProd(l.prod) || {}).placeholder)) w.push('Some prices are still to be set in the price list (they show as $0)');
@@ -481,7 +482,7 @@ document.addEventListener('click', async (e) => {
     case 'cr-invopen': CR.page = 'inv'; CR.id = d.id; S.tab = 'rec'; renderAll(); window.scrollTo(0, 0); { const l = document.getElementById('list'); if (l) l.scrollTop = 0; } break;
     // the record
     case 'cr-bradd': if (!r) return; r.breaks = [...(r.breaks || []), { mins: 30 }]; done(r); setTimeout(() => { const L = document.querySelectorAll('[data-crbr]'); const x = L[L.length - 1]; if (x) { x.focus(); x.select(); } }, 60); break;
-    case 'cr-bktime': { if (!r) return; const L = d.k === 'start' ? 'Start on farm' : 'Finish on farm'; if (!(await askBox(`${L}: booked time?`, `<p>Set <b>${L}</b> to <b>${h(bkTime(bkMin(d.v)))}</b> — the time the appointment was booked for?</p>`, 'Yes'))) return; r[d.k] = d.v; done(r); toast(`${L}: ${bkTime(bkMin(d.v))}`); break; }
+    case 'cr-bktime': { if (!r) return; const L = d.k === 'start' ? 'Start of appointment' : 'End of appointment'; if (!(await askBox(`${L}: booked time?`, `<p>Set <b>${L}</b> to <b>${h(bkTime(bkMin(d.v)))}</b> — the time the appointment was booked for?</p>`, 'Yes'))) return; r[d.k] = d.v; done(r); toast(`${L}: ${bkTime(bkMin(d.v))}`); break; }
     case 'cr-brdel': if (!r) return; r.breaks.splice(+d.i, 1); done(r); break;
     case 'cr-stopdel': if (!r) return; r.stops.splice(+d.i, 1); r.routeOk = false; done(r); break;
     case 'cr-ptadd': { if (!r) return; const b = IDX.biz.get(r.bid); const P = ((b && b.patientIds) || []).filter((p) => p.value && !p.inactive && p.species !== 'other'); if (!P.length) { toast('Add the herd or flock (with its patient ID) on the business page first'); return; } /* every mob / animal belongs to a herd or flock */

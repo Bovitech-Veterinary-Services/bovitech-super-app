@@ -47,7 +47,7 @@ function bkTimeOpts(sel, from, to) { let o = ''; for (let m = from; m <= to; m +
 
 /* ---------------- the appointment form ---------------- */
 function bkFormHtml() {
-  const f = BKF, types = Bk.cfg('type'), svcs = Bk.cfg('service'), t = Bk.type(f.type);
+  const f = BKF, types = Bk.cfg('type').filter((t) => t.where !== 'none'), svcs = Bk.cfg('service'), t = Bk.type(f.type);
   const farms = bkFarmsOf(f.bid), cons = bkContactsOf(f.bid); const isNew = !Bk.list('bookings').includes(f._orig);
   const sug = bkSuggestMins(f.type, f.svcs, f.stops, f.lunch);
   const ppl = Bk.people(), pids = bkPidsOf(f.bid), bz = f.bid && IDX.biz.get(f.bid), farmT = t.where === 'farm', multi = farmT && f.stops.length > 1;
@@ -155,7 +155,7 @@ async function bkStopCheck(st) { // pop up a warning straight away when do-not-s
 }
 function bkOpen(b, preset) {
   if (!b && !Bk.need('book')) return;
-  const types = Bk.cfg('type'); if (!types.length) { toast('Scheduling settings are still loading — sync, then try again'); return; }
+  const types = Bk.cfg('type').filter((t) => t.where !== 'none'); if (!types.length) { toast('Scheduling settings are still loading — sync, then try again'); return; }
   const orig = b || null; preset = preset || {};
   BKF = b ? bkClone(b) : { id: uid('bk'), type: types[0].id, status: 'unconfirmed', staff: [], svcs: [{ staff: [...(preset.staff || [])] }], mins: 60, date: BK.date, start: '', sms: { send: true }, notes: '', ...preset };
   BKF._orig = orig; BKF.sms = BKF.sms || { send: true }; delete BKF.suggestNow; BKF.status = BKF.status || 'unconfirmed';

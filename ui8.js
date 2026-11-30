@@ -103,7 +103,7 @@ if (typeof crProcHtml === 'function') crProcHtml = (function (orig) { return fun
 /* the record: case owner; warnings */
 if (typeof crEditHtml === 'function') crEditHtml = (function (orig) { return function (r) { let html = orig.apply(this, arguments); const vets = Bk.people().filter((s) => crIsVet(s.id)); const ow = u8Owner(r);
   const sel = `<div class="f"><label for="u8-owner">Case owner (the vet in charge of this record)</label><select id="u8-owner" data-crf="owner">${ow ? '' : '<option value="" selected></option>'}${vets.map((s) => `<option value="${s.id}" ${s.id === ow ? 'selected' : ''}>${h(s.preferred_name || s.full_name)}</option>`).join('')}</select></div>`;
-  return html.replace('<div class="grid2"><div class="f"><label>Start on farm</label>', sel + '<div class="grid2"><div class="f"><label>Start on farm</label>'); }; })(crEditHtml);
+  return html.replace('<div class="grid2"><div class="f"><label>Start of appointment</label>', sel + '<div class="grid2"><div class="f"><label>Start of appointment</label>'); }; })(crEditHtml);
 if (typeof crWarnings === 'function') crWarnings = (function (orig) { return function (r) { const w = orig.apply(this, arguments);
   if (u8Vets(r).length > 1) (r.procs || []).forEach((pr) => { if (!pr.vetMode) w.push(`Choose which vet did ${(crTpl(pr.tpl) || {}).name || 'a procedure'}`); });
   const b = r.bid && IDX.biz.get(r.bid); if (b && b.poReq) { const inv = crInvFor(r); if (!inv || !String(inv.po || '').trim()) w.push(`${b.name} needs a purchase order (PO) number on the invoice — put it on the invoice before it's approved`); }

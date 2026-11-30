@@ -115,8 +115,8 @@ const U15_DEF = {
     rules: [['top', /warning|\bice\b|^jobs/], ['his', /resolved|change history|history|change log/], ['com', /communication|texts|email|attachment|messages/], ['biz', /business|helper/]] },
   patient: { tabs: [['det', 'Details'], ['herd', 'Herd'], ['rec', 'Records'], ['lab', 'Lab']],
     rules: [['herd', /herd details|flock details|^herd|^flock|temperament/], ['lab', /\blab\b|laborator|result/], ['rec', /clinical record|appointment|ezyvet|record|history from ezyvet/]] },
-  rec: { tabs: [['visit', 'Visit'], ['proc', 'Procedures'], ['notes', 'Notes'], ['sheets', 'Recording sheets'], ['inv', 'Invoice']],
-    sec: { visit: 'visit', patients: 'visit', travel: 'visit', labour: 'visit', ah: 'visit', links: 'visit', procs: 'proc', items: 'proc', labs: 'proc', notes: 'notes', fus: 'notes', certs: 'notes' },
+  rec: { tabs: [['visit', 'Visit'], ['proc', 'Procedures'], ['notes', 'Notes'], ['certs', 'Certificates'], ['att', 'Attachments'], ['sheets', 'Recording sheets'], ['inv', 'Invoice']],
+    sec: { visit: 'visit', patients: 'visit', travel: 'visit', labour: 'visit', ah: 'visit', links: 'visit', procs: 'proc', items: 'proc', labs: 'proc', notes: 'notes', fus: 'notes', certs: 'certs', att: 'att', inv: 'inv' },
     rules: [['sheets', /recording sheet|eye|foot trim/], ['inv', /invoice|billing|estimate|discount|charge/], ['notes', /note|follow|certificate|summary/], ['proc', /procedure|medication|lab/]] } };
 /* v2.56.1: businesses that aren't clients (suppliers, depots, other) have their own, shorter set of tabs */
 U15_DEF.bizo = { tabs: [['det', 'Details'], ['warn', 'Warnings'], ['com', 'Comms & attachments'], ['acc', 'Account']],
@@ -172,14 +172,14 @@ function u15ApplyNested(pg, id, root, secs) { /* record sections can sit inside 
   const C = u15Cfg(pg); const seen = (U15.seen[pg] = U15.seen[pg] || u15LS('bvp-u15seen-' + pg, {})); let nw = false;
   const assign = secs.map((el) => { const k = u15Key(el); if (k && !seen[k]) { seen[k] = u15Label(el) || k; nw = true; } return { el, k, t: u15Force(el) || u15TabOf(pg, k, el) }; }); if (nw) u15LSset('bvp-u15seen-' + pg, seen);
   const used = C.tabs.filter((t) => assign.some((a) => a.t === t.id)); if (used.length < 2) return;
-  let cur = U15.cur[pg]; if (!cur || cur.id !== id) { const want = pref !== 'last' ? pref : (dev.last || {})[pg]; cur = U15.cur[pg] = { id, t: used.some((t) => t.id === want) ? want : used[0].id }; } if (!used.some((t) => t.id === cur.t)) cur.t = used[0].id;
-  assign.forEach((a) => { a.el.dataset.u15t = a.t; if (a.t !== 'top' && a.t !== cur.t) a.el.classList.add('u15-off'); });
+  let cur = U15.cur[pg]; if (!cur || cur.id !== id) { const want = pref !== 'last' ? pref : (dev.last || {})[pg]; cur = U15.cur[pg] = { id, t: want === '__all' || used.some((t) => t.id === want) ? want : used[0].id }; } if (cur.t !== '__all' && !used.some((t) => t.id === cur.t)) cur.t = used[0].id;
+  assign.forEach((a) => { a.el.dataset.u15t = a.t; if (cur.t !== '__all' && a.t !== 'top' && a.t !== cur.t) a.el.classList.add('u15-off'); });
   const first = assign.find((a) => a.t !== 'top'); if (!first) return; const bar = document.createElement('div'); bar.className = 'u15-tabs'; bar.dataset.pg = pg; bar.setAttribute('role', 'tablist');
-  bar.innerHTML = used.map((t) => `<button type="button" role="tab" class="u15-tab ${t.id === cur.t ? 'on' : ''}" aria-selected="${t.id === cur.t}" data-act="u15-tab" data-pg="${pg}" data-t="${h(t.id)}">${h(t.n)} <span class="u15-n">${assign.filter((a) => a.t === t.id).length}</span></button>`).join('');
+  bar.innerHTML = used.map((t) => `<button type="button" role="tab" class="u15-tab ${t.id === cur.t ? 'on' : ''}" aria-selected="${t.id === cur.t}" data-act="u15-tab" data-pg="${pg}" data-t="${h(t.id)}">${h(t.n)} <span class="u15-n">${assign.filter((a) => a.t === t.id).length}</span></button>`).join('') + `<button type="button" role="tab" class="u15-tab u15-all ${cur.t === '__all' ? 'on' : ''}" aria-selected="${cur.t === '__all'}" data-act="u15-tab" data-pg="${pg}" data-t="__all">Show all</button>`;
   first.el.parentElement.insertBefore(bar, first.el);
   /* the tab bar may sit inside the lock — u15Show finds the sections through the root */ bar.dataset.root = '1'; }
 /* u15Show for nested record sections: the sections aren't the bar's siblings */
-const u15Show0 = u15Show; u15Show = function (pg, t) { u15Show0(pg, t); if (pg === 'rec') document.querySelectorAll('#list .cr-edit [data-u15t]').forEach((el) => el.classList.toggle('u15-off', el.dataset.u15t !== 'top' && el.dataset.u15t !== t)); };
+const u15Show0 = u15Show; u15Show = function (pg, t) { u15Show0(pg, t); if (pg === 'rec') document.querySelectorAll('#list .cr-edit [data-u15t]').forEach((el) => el.classList.toggle('u15-off', t !== '__all' && el.dataset.u15t !== 'top' && el.dataset.u15t !== t)); if (t === '__all') document.querySelectorAll(`.u15-tabs[data-pg="${pg}"]`).forEach((bar) => { const root = bar.dataset.root ? document.querySelector('#list .cr-edit') : bar.parentElement; if (root) root.querySelectorAll('[data-u15t]').forEach((el) => el.classList.remove('u15-off')); }); };
 if (typeof renderDetail === 'function') renderDetail = (function (orig) { return function () { const r = orig.apply(this, arguments); u15Run(); return r; }; })(renderDetail);
 if (typeof renderAll === 'function') renderAll = (function (orig) { return function () { const r = orig.apply(this, arguments); u15Run(); return r; }; })(renderAll);
 if (typeof layApply === 'function') layApply = (function (orig) { return function () { const r = orig.apply(this, arguments); u15Run(); return r; }; })(layApply);

@@ -39,7 +39,7 @@ function bkPendingHtml() {
 }
 let BKPF = null;
 function bkPendFormHtml() {
-  const x = BKPF; const types = Bk.cfg('type'), svcs = Bk.cfg('service').filter((s) => !s.alongside);
+  const x = BKPF; const types = Bk.cfg('type').filter((t) => t.where !== 'none'), svcs = Bk.cfg('service').filter((s) => !s.alongside);
   return `<div class="f"><label for="bkpf-q">Client</label>${x.bid || x.cid ? `<div class="bk-picked"><b>${h(Bk.who(x))}</b> <button type="button" class="btn small" data-act="bkpf-clear">Change</button></div>` : `<div class="search"><input id="bkpf-q" placeholder="Search a business, person or mobile" autocomplete="off"></div><div id="bkpf-res"></div>`}</div>
     <div class="f"><label for="bkpf-type">Appointment type</label><select id="bkpf-type">${types.map((t) => `<option value="${t.id}" ${t.id === x.type ? 'selected' : ''}>${h(t.name)}</option>`).join('')}</select></div>
     <div class="f"><label>Procedures</label>${(x.svcs.length ? x.svcs : [{}]).map((y, i) => { const sv = y.svc && Bk.svc(y.svc); return `<div class="bk-svcrow"><select data-bkpsvc="${i}" aria-label="Procedure ${i + 1}"><option value="">Choose…</option>${svcs.map((s) => `<option value="${s.id}" ${s.id === y.svc ? 'selected' : ''}>${h(s.name)}</option>`).join('')}</select>${sv && sv.mode === 'perhead' ? `<input type="number" min="0" inputmode="numeric" data-bkphead="${i}" value="${y.head || ''}" aria-label="Head"><span class="hint">head (about)</span>` : ''}</div>`; }).join('')}<button type="button" class="btn small" data-act="bkpf-svcadd">➕ Another procedure</button></div>
