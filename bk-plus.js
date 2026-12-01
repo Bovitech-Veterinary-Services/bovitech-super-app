@@ -129,6 +129,7 @@ function bkSheetBuild(sid, date) { // the day sheet as plain text (copy / share)
     if (it.kind === 'lunch') { if (!o.breaks) return; T.push(`${bkTime(it.s)} Lunch`); H.push(`<br><b>${bkTime(it.s)}</b> · Lunch`); return; }
     if (it.kind === 'block') { if (!o.breaks) return; const t = `${it.ref.allDay ? 'All day' : it.ref.office ? 'Office hours' : bkTime(it.s) + '–' + bkTime(it.e)} ${Bk.btype(it.ref.type).name}${it.meet === 'phone' ? ' (on the phone)' : ''}${it.ref.note ? ' — ' + it.ref.note : ''}`; T.push(t); H.push(`<br>${e(t)}`); return; }
     const b = it.ref; const c = b.cid && D.contacts.find((x) => x.id === b.cid); const mob = c ? bkMobile(c) || '' : '';
+    { const rem = typeof apptRem === 'function' ? apptRem(b) : ''; if (rem) { T.push('📌 ' + rem); H.push(`<br><b style="color:#9a3412">📌 ${e(rem)}</b>`); } }
     const head = `☐ ${bkTime(it.s)}–${bkTime(it.e)} ${strip(bkPatientEmoji(b))}${Bk.who(b)}`; T.push(head + (Bk.farmName(b) ? ' @ ' + Bk.farmName(b) : '')); H.push(`<br><b>${e(head)}</b>`);
     if (o.status) { const st = Bk.unconf(b) ? '❓ Not confirmed yet' : '✅ Confirmed'; T.push('  ' + st); H.push(e(st)); }
     if (o.procs) { const pr = (b.svcs || []).filter((x) => x.svc).map((x) => Bk.svc(x.svc).name + (x.head ? ' ×' + x.head : '')).join(', ') || Bk.type(b.type).name; T.push('  ' + pr); H.push('🐄 ' + e(pr)); }

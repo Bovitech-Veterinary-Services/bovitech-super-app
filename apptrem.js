@@ -1,0 +1,14 @@
+/* Bovitech Super App — v2.57.4: a reminder for us on every appointment for a client — e.g. Jarrod King: "Please msg when on your way".
+   Set once on the business (📅 Scheduling settings → Reminder on every appointment). It shows directly above each of their appointments:
+   on the calendar, when booking or opening the appointment, and on the day sheet. It's for us only — the client is never sent it. */
+'use strict';
+function apptRem(b) { if (!b || !b.bid) return ''; try { const bs = Bk.bsched(b.bid) || {}; return String(bs.alert || '').trim(); } catch (e) { return ''; } }
+const apptRemBid = (bid) => apptRem({ bid });
+if (typeof bkBzHtml === 'function') bkBzHtml = (function (orig) { return function () { const html = orig.apply(this, arguments); const x = (typeof BZR !== 'undefined' && BZR) || {};
+  return `<div class="f"><label for="bz-alert">📌 Reminder on every appointment</label><input id="bz-alert" value="${h(x.alert || '')}"><div class="hint">For us, not the client — shown directly above every appointment for this client (calendar, the appointment and the day sheet). For example: Please msg when on your way.</div></div>` + html; }; })(bkBzHtml);
+if (typeof bkBzRead === 'function') bkBzRead = (function (orig) { return function () { const el = document.getElementById('bz-alert'); if (el && typeof BZR !== 'undefined' && BZR) { const v = el.value.trim(); if (v) BZR.alert = v; else delete BZR.alert; } return orig.apply(this, arguments); }; })(bkBzRead);
+if (typeof bkFormHtml === 'function') bkFormHtml = (function (orig) { return function () { const html = orig.apply(this, arguments); const rem = typeof BKF !== 'undefined' && BKF ? apptRemBid(BKF.bid) : ''; return rem ? `<div class="bk-warnbox bk-remind" role="note">📌 <b>${h(rem)}</b></div>` + html : html; }; })(bkFormHtml);
+function apptRemCal() { try { document.querySelectorAll('.bk-appt[data-id]').forEach((el) => { if (el.querySelector('.bk-remline')) return; const b = Bk.list('bookings').find((x) => x.id === el.dataset.id); const rem = apptRem(b); if (!rem) return;
+  const d = document.createElement('div'); d.className = 'bk-remline'; d.textContent = '📌 ' + rem; d.title = rem; el.insertBefore(d, el.firstChild); el.classList.add('has-rem'); }); } catch (e) { } }
+if (typeof renderAll === 'function') renderAll = (function (orig) { return function () { const r = orig.apply(this, arguments); apptRemCal(); return r; }; })(renderAll);
+(function () { const st = document.createElement('style'); st.textContent = '.bk-remline{font-size:11px;font-weight:700;line-height:1.2;color:#9a3412;background:#ffedd5;border-radius:4px;padding:1px 4px;margin:0 0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bk-remind{background:#ffedd5;border-color:#fdba74;color:#7c2d12}'; document.head.appendChild(st); })();
