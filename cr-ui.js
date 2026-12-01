@@ -36,7 +36,7 @@ function crTodayAppts() { // appointments in the last week (and today) with no r
 function crRecsHtml() {
   const q = (CR.q || '').toLowerCase().trim(), f = CR.rf || 'all', me = crMe();
   let L = crList('crrec').filter((x) => !x.gone);
-  if (f === 'draft') L = L.filter((x) => x.status !== 'final'); if (f === 'mine') L = L.filter((x) => (x.staff || []).includes(me)); if (f === 'final') L = L.filter((x) => x.status === 'final');
+  if (f === 'draft') L = L.filter((x) => x.status !== 'final'); if (f === 'mine') L = L.filter((x) => { const ow = typeof u8Owner === 'function' ? u8Owner(x) : null; return ow ? ow === me : (x.staff || []).includes(me); }); if (f === 'final') L = L.filter((x) => x.status === 'final');
   if (q) L = L.filter((x) => (crBizName(x.bid) + ' ' + (x.procs || []).map((p) => (crTpl(p.tpl) || {}).name).join(' ') + ' ' + (x.notes || '')).toLowerCase().includes(q));
   L.sort((a, b) => (b.date + (b.start || '')).localeCompare(a.date + (a.start || '')));
   const ap = crTodayAppts().slice(0, 12);
@@ -293,19 +293,22 @@ function crInvHtml(inv) {
   <div class="card"><h3>Change log</h3>${(inv.log || []).slice().reverse().map((x) => `<div class="kv"><div class="k">${new Date(x.at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</div><div class="v">${h(x.what)}${x.by ? ` <span class="hint">— ${h(Bk.pname(x.by))}</span>` : ''}</div></div>`).join('') || '<div class="hint">No changes yet.</div>'}</div></div>`;
 }
 function crOverdueHtml() {
-  const L = crList('crinv').filter((x) => !x.gone && crOverdue(x)).sort((a, b) => a.sentAt - b.sentAt); const fz = crFees();
+  const me = crMe(); const ownOf = (inv) => { const r = inv.rec && crGet('crrec', inv.rec); return r && typeof u8Owner === 'function' ? u8Owner(r) : null; }; const L0 = crList('crinv').filter((x) => !x.gone && crOverdue(x)).sort((a, b) => a.sentAt - b.sentAt); const mineO = CR.odm === 'mine'; const L = mineO ? L0.filter((x) => ownOf(x) === me) : L0; const fz = crFees();
   const sent = crList('crinv').filter((x) => !x.gone && x.status === 'sent' && !crOverdue(x));
   return `<div class="d-wrap cr"><h2 class="sec-h" style="font-size:26px">Overdue</h2><div class="hint" style="margin-bottom:8px">Sent more than ${fz.payDays} days ago and not paid. Totals include GST.</div>
+  <div class="chips" style="margin-bottom:8px"><button class="chip ${mineO ? '' : 'on'}" data-act="cr-odm" data-v="all">Everyone (${L0.length})</button><button class="chip ${mineO ? 'on' : ''}" data-act="cr-odm" data-v="mine">Mine — I'm the case owner (${L0.filter((x) => ownOf(x) === me).length})</button></div>
   <div class="card">${L.length ? L.map((inv) => { const d = Math.floor((Date.now() - inv.sentAt) / 864e5) - fz.payDays; const tt = crInvTotals(inv); const rm = (inv.reminders || []).slice(-1)[0];
     const parts = typeof sfParts === 'function' ? sfParts(inv) : null; const who = parts ? parts.filter((p) => !p.paidAt) : [{ bid: inv.bid, amt: tt.total }];
-    return who.map((p) => `<div class="cr-item cr-over"><div class="cr-row"><b>${h(crBizName(p.bid))}</b><span style="flex:1"></span><b>${crMoney(p.amt)}</b></div><div class="hint">${parts ? `🤝 ${p.pct}% of ${h(crBizName(inv.bid))} (${crMoney(tt.total)}) · ` : ''}${p.num || inv.num ? h(p.num || inv.num) + ' · ' : ''}sent ${new Date(inv.sentAt).toLocaleDateString('en-AU')} · <b>${d} day${d === 1 ? '' : 's'} overdue</b>${rm ? ` · reminded ${new Date(rm.at).toLocaleDateString('en-AU')}` : ''}</div>
+    return who.map((p) => `<div class="cr-item cr-over"><div class="cr-row"><b>${h(crBizName(p.bid))}</b><span style="flex:1"></span><b>${crMoney(p.amt)}</b></div><div class="hint">${parts ? `🤝 ${p.pct}% of ${h(crBizName(inv.bid))} (${crMoney(tt.total)}) · ` : ''}${p.num || inv.num ? h(p.num || inv.num) + ' · ' : ''}${ownOf(inv) ? 'case owner ' + h(Bk.pname(ownOf(inv))) + ' · ' : ''}sent ${new Date(inv.sentAt).toLocaleDateString('en-AU')} · <b>${d} day${d === 1 ? '' : 's'} overdue</b>${rm ? ` · reminded ${new Date(rm.at).toLocaleDateString('en-AU')}` : ''}</div>
       <div class="actions"><button class="btn small" data-act="cr-remind" data-id="${inv.id}" data-bid="${p.bid}">📧📲 Send a reminder</button>${bizCallBtnsCr(p.bid)}${parts ? `<button class="btn small" data-act="sf-paid" data-id="${inv.id}" data-bid="${p.bid}">✓ Paid</button>` : `<button class="btn small" data-act="cr-paid" data-id="${inv.id}">✓ Paid</button>`}<button class="btn small" data-act="cr-invopen" data-id="${inv.id}">Open</button></div></div>`).join(''); }).join('') : '<div class="hint">Nothing overdue. 🎉</div>'}</div>
   ${sent.length ? `<div class="card"><h3>Sent, not due yet (${sent.length})</h3>${sent.map(crInvRow).join('')}</div>` : ''}</div>`;
 }
 function bizCallBtnsCr(bid) { const b = IDX.biz.get(bid); if (!b) return ''; const ph = [...(b.phones || []), ...(b.mobiles || [])].map((p) => p.value || p.number).filter(Boolean)[0]; return ph ? `<a class="btn small" href="tel:${h(String(ph).replace(/\s/g, ''))}">📞 Ring</a>` : ''; }
+const crFuOwner = (f) => { if (f.staff) return f.staff; const r = f.rec && crGet('crrec', f.rec); return r && typeof u8Owner === 'function' ? u8Owner(r) : null; };
 function crFusHtml() {
-  const L = Bk.list('followups').filter((f) => !f.gone && f.status !== 'done').sort((a, b) => (a.due || '').localeCompare(b.due || '')); const t = bkToday();
-  return `<div class="d-wrap cr"><h2 class="sec-h" style="font-size:26px">Follow-ups</h2><div class="hint" style="margin-bottom:8px">Add them from a record. Types are in Settings → Clinical records.</div>
+  const me = crMe(); const mine = CR.fum !== 'all'; let L = Bk.list('followups').filter((f) => !f.gone && f.status !== 'done').sort((a, b) => (a.due || '').localeCompare(b.due || '')); const t = bkToday(); const nMine = L.filter((f) => crFuOwner(f) === me).length; if (mine) L = L.filter((f) => crFuOwner(f) === me);
+  return `<div class="d-wrap cr"><h2 class="sec-h" style="font-size:26px">Follow-ups</h2><div class="hint" style="margin-bottom:8px">Add them from a record — they go to the record's case owner. Types are in Settings → Clinical records.</div>
+  <div class="chips" style="margin-bottom:8px"><button class="chip ${mine ? 'on' : ''}" data-act="cr-fum" data-v="mine">Mine (${nMine})</button><button class="chip ${mine ? '' : 'on'}" data-act="cr-fum" data-v="all">Everyone</button></div>
   <div class="card">${L.length ? L.map((f) => `<div class="cr-item ${f.due < t ? 'cr-over' : ''}"><div class="cr-row"><b>${h((Bk.get(f.type) || {}).name || 'Follow-up')}</b> — ${h(Bk.who(f))}<span style="flex:1"></span>${f.due < t ? '<b style="color:var(--red)">overdue</b>' : ''}</div><div class="hint">Due ${bkDate(f.due)}${f.staff ? ' · ' + h(Bk.pname(f.staff)) : ''}${f.notes ? ' · ' + h(f.notes) : ''}</div>
     <div class="actions"><button class="btn small" data-act="cr-fudone" data-id="${f.id}">✓ Done</button>${f.rec ? `<button class="btn small" data-act="cr-open" data-id="${f.rec}">📋 Record</button>` : ''}<button class="btn small" data-act="cr-fuopen" data-id="${f.id}">✏️ Change</button></div></div>`).join('') : '<div class="hint">No follow-ups to do.</div>'}</div></div>`;
 }
@@ -470,6 +473,8 @@ document.addEventListener('click', async (e) => {
     case 'cr-tab': CR.page = d.v; renderAll(); break;
     case 'cr-back': CR.page = 'recs'; renderAll(); break;
     case 'cr-rf': CR.rf = d.v; renderAll(); break;
+    case 'cr-fum': CR.fum = d.v; renderAll(); break;
+    case 'cr-odm': CR.odm = d.v; renderAll(); break;
     case 'cr-itab': CR.invTab = d.v; renderAll(); break;
     case 'cr-pcat': CR.pcat = d.v; renderAll(); break;
     case 'cr-open': crOpen(d.id); break;
@@ -515,7 +520,7 @@ document.addEventListener('click', async (e) => {
     case 'cr-labadd': if (!r) return; r.labs.push({ id: uid('lb'), lab: '', prod: '', what: '' }); done(r); break;
     case 'cr-labdel': if (!r) return; r.labs = r.labs.filter((x) => x.id !== d.id); done(r); break;
     case 'cr-certdel': if (!r) return; r.certs.splice(+d.i, 1); done(r); break;
-    case 'cr-fuadd': if (!r) return; bkFuOpen(null, { bid: r.bid, cid: r.cid, rec: r.id }); break;
+    case 'cr-fuadd': if (!r) return; { const ow = typeof u8Owner === 'function' ? u8Owner(r) : null; bkFuOpen(null, { bid: r.bid, cid: r.cid, rec: r.id, ...(ow ? { staff: ow } : {}) }); } break;
     case 'cr-fuopen': { const f = Bk.list('followups').find((x) => x.id === d.id); if (f) bkFuOpen(f); break; }
     case 'cr-fudone': { const f = Bk.list('followups').find((x) => x.id === d.id); if (!f) return; f.status = 'done'; f.doneAt = Date.now(); touch(f); save(); Sync.soon(); renderAll(); toast('Follow-up done'); break; }
     case 'cr-unlink': if (!r) return; r.links = (r.links || []).filter((x) => x !== d.id); done(r); break;

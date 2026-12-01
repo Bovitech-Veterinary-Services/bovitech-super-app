@@ -115,8 +115,8 @@ const U15_DEF = {
     rules: [['top', /warning|\bice\b|^jobs/], ['his', /resolved|change history|history|change log/], ['com', /communication|texts|email|attachment|messages/], ['biz', /business|helper/]] },
   patient: { tabs: [['det', 'Details'], ['herd', 'Herd'], ['rec', 'Records'], ['lab', 'Lab']],
     rules: [['herd', /herd details|flock details|^herd|^flock|temperament/], ['lab', /\blab\b|laborator|result/], ['rec', /clinical record|appointment|ezyvet|record|history from ezyvet/]] },
-  rec: { tabs: [['visit', 'Visit'], ['proc', 'Procedures'], ['notes', 'Notes'], ['certs', 'Certificates'], ['att', 'Attachments'], ['sheets', 'Recording sheets'], ['inv', 'Invoice']],
-    sec: { visit: 'visit', patients: 'visit', travel: 'visit', labour: 'visit', ah: 'visit', links: 'visit', procs: 'proc', items: 'proc', labs: 'proc', notes: 'notes', fus: 'notes', certs: 'certs', att: 'att', inv: 'inv' },
+  rec: { tabs: [['visit', 'Visit'], ['proc', 'Procedures'], ['notes', 'Notes'], ['certs', 'Certificates'], ['att', 'Attachments'], ['comms', 'Communications'], ['sheets', 'Recording sheets'], ['inv', 'Invoice']],
+    sec: { visit: 'visit', patients: 'visit', travel: 'visit', labour: 'visit', ah: 'visit', links: 'visit', procs: 'proc', items: 'proc', labs: 'proc', notes: 'notes', fus: 'notes', certs: 'certs', att: 'att', comms: 'comms', inv: 'inv' },
     rules: [['sheets', /recording sheet|eye|foot trim/], ['inv', /invoice|billing|estimate|discount|charge/], ['notes', /note|follow|certificate|summary/], ['proc', /procedure|medication|lab/]] } };
 /* v2.56.1: businesses that aren't clients (suppliers, depots, other) have their own, shorter set of tabs */
 U15_DEF.bizo = { tabs: [['det', 'Details'], ['warn', 'Warnings'], ['com', 'Comms & attachments'], ['acc', 'Account']],

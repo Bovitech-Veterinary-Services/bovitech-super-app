@@ -38,7 +38,8 @@ document.addEventListener('click', async (e) => { const el = e.target.closest &&
   D.settings.liveAt = new Date(v + 'T00:00').getTime(); touch(D.settings); save(); if (window.SupaSync) SupaSync.soon(); renderAll(); toast('Go-live date saved'); }, true);
 
 /* ---------- case owner ---------- */
-function u8Owner(r) { if (r.owner && crIsVet(r.owner)) return r.owner; const b = r.bkId && Bk.list('bookings').find((x) => x.id === r.bkId); const bv = b ? (b.staff || []).filter(crIsVet) : []; return bv[0] || u8Vets(r)[0] || null; }
+function u8Owner(r) { // the case owner: a vet or a tech (e.g. Ally on an AI job) — chosen on the record, else the appointment's vet, else whoever did the appointment
+  if (r.owner && Bk.person(r.owner)) return r.owner; const b = r.bkId && Bk.list('bookings').find((x) => x.id === r.bkId); const bs = b ? (b.staff || []).filter((s) => Bk.person(s)) : []; const bv = bs.filter(crIsVet); return bv[0] || u8Vets(r)[0] || bs[0] || (r.staff || []).find((s) => Bk.person(s)) || null; }
 if (typeof crNewRec === 'function') crNewRec = (function (orig) { return function () { const r = orig.apply(this, arguments); try { if (r && !r.owner) r.owner = u8Owner(r); } catch (e) { } return r; }; })(crNewRec);
 
 /* ---------- which vet did each procedure ---------- */
@@ -101,9 +102,9 @@ if (typeof crProcHtml === 'function') crProcHtml = (function (orig) { return fun
   return html.replace('</div>', '</div>' + add); }; })(crProcHtml);
 
 /* the record: case owner; warnings */
-if (typeof crEditHtml === 'function') crEditHtml = (function (orig) { return function (r) { let html = orig.apply(this, arguments); const vets = Bk.people().filter((s) => crIsVet(s.id)); const ow = u8Owner(r);
-  const sel = `<div class="f"><label for="u8-owner">Case owner (the vet in charge of this record)</label><select id="u8-owner" data-crf="owner">${ow ? '' : '<option value="" selected></option>'}${vets.map((s) => `<option value="${s.id}" ${s.id === ow ? 'selected' : ''}>${h(s.preferred_name || s.full_name)}</option>`).join('')}</select></div>`;
-  return html.replace('<div class="grid2"><div class="f"><label>Start of appointment</label>', sel + '<div class="grid2"><div class="f"><label>Start of appointment</label>'); }; })(crEditHtml);
+if (typeof crEditHtml === 'function') crEditHtml = (function (orig) { return function (r) { let html = orig.apply(this, arguments); const ppl = Bk.people().filter((s) => s.active !== false || s.id === r.owner); const ow = u8Owner(r);
+  const sel = `<div class="f u8-ownerf"><label for="u8-owner">Case owner</label><select id="u8-owner" data-crf="owner">${ow ? '' : '<option value="" selected></option>'}${ppl.map((s) => `<option value="${s.id}" ${s.id === ow ? 'selected' : ''}>${h(s.preferred_name || s.full_name)}${crIsVet(s.id) ? '' : ' (tech)'}</option>`).join('')}</select><div class="hint">Who's in charge of this record — a vet, or a tech for jobs without a vet. Their records show under Records → Mine, and follow-ups from this record go to them.</div></div>`;
+  const mk = '<div class="card cr-sec" data-sec="procs"><h3>Procedures</h3>'; return html.includes(mk) ? html.replace(mk, mk + sel) : html.replace('<div class="grid2"><div class="f"><label>Start of appointment</label>', sel + '<div class="grid2"><div class="f"><label>Start of appointment</label>'); }; })(crEditHtml);
 if (typeof crWarnings === 'function') crWarnings = (function (orig) { return function (r) { const w = orig.apply(this, arguments);
   if (u8Vets(r).length > 1) (r.procs || []).forEach((pr) => { if (!pr.vetMode) w.push(`Choose which vet did ${(crTpl(pr.tpl) || {}).name || 'a procedure'}`); });
   const b = r.bid && IDX.biz.get(r.bid); if (b && b.poReq) { const inv = crInvFor(r); if (!inv || !String(inv.po || '').trim()) w.push(`${b.name} needs a purchase order (PO) number on the invoice — put it on the invoice before it's approved`); }
