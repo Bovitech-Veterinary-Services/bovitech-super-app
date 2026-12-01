@@ -54,6 +54,8 @@ async function crBundleExpand(p, qty) { // a bundle → its items [{ prod, qty }
   if (ask.length) { const ok = await askBox(p.name, `<p class="hint">How many of each? (Leave 0 to leave it off.)</p>${ask.map((a, i) => `<div class="f"><label>${h(a.c.name)}${a.c.unit && a.c.unit !== 'each' ? ' (' + h(a.c.unit) + ')' : ''}</label><input type="number" min="0" step="any" data-ask="bq${i}" value="0" style="width:120px;padding:8px;font-size:16px"></div>`).join('')}`, 'Add them');
     if (!ok) return null; ask.forEach((a, i) => { const n = +ASK_FORM['bq' + i] || 0; if (!n) return; if (a.nest) walk(a.c, n, 1); else out.push({ prod: a.c.id, qty: n }); }); }
   return out; }
+const crAskPack = (p) => !!p && (p.cat === 'med' || p.cat === 'consumable') && !!p.pack && !!p.pricePack; // one item for the drug: single dose or full bottle is chosen each time
+function crItemTotal(p, it) { if (!p || !it.as) return null; const q = +it.qty || 0; if (it.as === 'pack') return crR2(q * (+p.pricePack || 0)); const fee = p.fee && crProd(p.fee); return crR2(q * (+p.price || 0) + (fee && q ? (+fee.price || 0) * (p.feeQty || 1) : 0)); }
 function crProdLabel(p, qty, as) { // "5 mL (single dose)" or "1 bottle (500 mL)" — never confused
   if (!p) return ''; const u = p.unit || 'each';
   if (p.cat === 'med' || p.cat === 'consumable') return as === 'pack' ? `${qty} ${p.packName || 'bottle'}${qty == 1 ? '' : 's'} (${p.pack || '?'} ${u})` : `${qty} ${u} (single dose)`;
@@ -209,8 +211,10 @@ function crBuildLines(r) { // → [{ prod, desc, qty, price, auto: true }]
     const fu = crRole('fuel'); if (fu) add(fu, x.km, `Fuel surcharge — ${x.name}, ${x.km} km${x.pct ? ` (${x.pct}% off)` : ''}`, crR4((+fu.price || 0) * mult)); });
   // certificates, items, lab tests
   (r.certs || []).forEach((c) => add(crProd(c.prod), c.qty || 1));
-  (r.items || []).forEach((it) => { const p = crProd(it.prod); if (!p) return; const pack = it.as === 'pack'; add(p, it.qty, `${p.name} — ${crProdLabel(p, it.qty, it.as)}${it.mode === 'disp' ? ' dispensed' : it.mode === 'admin' ? ' given' : ''}`, pack ? +p.pricePack || 0 : +p.price || 0, { as: it.as || 'dose' });
-    const fee = p.fee && crProd(p.fee); if (fee && +it.qty) add(fee, p.feeQty || 1, `${fee.name} — ${p.name}`); }); // a medication's dispensing fee
+  (r.items || []).forEach((it) => { const p = crProd(it.prod); if (!p) return; if (crAskPack(p) && !it.as) return; // single dose or full bottle not chosen yet (the record says so)
+    const pack = it.as === 'pack'; const q = +it.qty || 0; const fee = !pack && p.fee && crProd(p.fee); let price = pack ? +p.pricePack || 0 : +p.price || 0;
+    if (fee && q) price = crR4(price + ((+fee.price || 0) * (p.feeQty || 1)) / q); // v2.57.7: a single dose's dispensing fee is in its price — one line, one combined price
+    add(p, it.qty, `${p.name} — ${crProdLabel(p, it.qty, it.as)}${it.mode === 'disp' ? ' dispensed' : it.mode === 'admin' ? ' given' : ''}`, price, { as: it.as || 'dose', ...(fee ? { feeIn: fee.id } : {}) }); });
   (r.labs || []).forEach((l) => { const p = l.prod && crProd(l.prod); if (p) add(p, 1, `${p.name}${l.lab ? ' — ' + l.lab : ''}`); });
   return L;
 }
