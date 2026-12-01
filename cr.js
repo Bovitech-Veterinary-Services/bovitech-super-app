@@ -54,11 +54,17 @@ async function crBundleExpand(p, qty) { // a bundle → its items [{ prod, qty }
   if (ask.length) { const ok = await askBox(p.name, `<p class="hint">How many of each? (Leave 0 to leave it off.)</p>${ask.map((a, i) => `<div class="f"><label>${h(a.c.name)}${a.c.unit && a.c.unit !== 'each' ? ' (' + h(a.c.unit) + ')' : ''}</label><input type="number" min="0" step="any" data-ask="bq${i}" value="0" style="width:120px;padding:8px;font-size:16px"></div>`).join('')}`, 'Add them');
     if (!ok) return null; ask.forEach((a, i) => { const n = +ASK_FORM['bq' + i] || 0; if (!n) return; if (a.nest) walk(a.c, n, 1); else out.push({ prod: a.c.id, qty: n }); }); }
   return out; }
+const CR_PACKS = ['bottle', 'box', 'applicator', 'bag', 'can', 'carton', 'container', 'drum', 'pack', 'packet', 'tube', 'vial', 'sachet', 'syringe', 'unit'];
+const crPackPl = (n, q) => { const w = n || 'bottle'; return q === 1 ? w : /(x|s|sh|ch)$/i.test(w) ? w + 'es' : w + 's'; };
+function crPackSel(id, v) { const L = [...new Set([...CR_PACKS, ...crList('crprod').map((p) => p.packName).filter(Boolean)])]; const cur = v || 'bottle';
+  return `<select id="${id}" data-packsel="${id}">${L.map((x) => `<option ${x === cur ? 'selected' : ''}>${h(x)}</option>`).join('')}<option value="__other">Something else…</option></select><input id="${id}-other" hidden aria-label="What it comes as">`; }
+function crPackRead(id) { const s = document.getElementById(id); if (!s) return ''; if (s.value === '__other') return ((document.getElementById(id + '-other') || {}).value || '').trim().toLowerCase(); return s.value; }
+document.addEventListener('change', (e) => { const t = e.target; if (!t.dataset || !t.dataset.packsel) return; const o = document.getElementById(t.dataset.packsel + '-other'); if (o) { o.hidden = t.value !== '__other'; if (!o.hidden) o.focus(); } });
 const crAskPack = (p) => !!p && (p.cat === 'med' || p.cat === 'consumable') && !!p.pack && !!p.pricePack; // one item for the drug: single dose or full bottle is chosen each time
 function crItemTotal(p, it) { if (!p || !it.as) return null; const q = +it.qty || 0; if (it.as === 'pack') return crR2(q * (+p.pricePack || 0)); const fee = p.fee && crProd(p.fee); return crR2(q * (+p.price || 0) + (fee && q ? (+fee.price || 0) * (p.feeQty || 1) : 0)); }
 function crProdLabel(p, qty, as) { // "5 mL (single dose)" or "1 bottle (500 mL)" — never confused
   if (!p) return ''; const u = p.unit || 'each';
-  if (p.cat === 'med' || p.cat === 'consumable') return as === 'pack' ? `${qty} ${p.packName || 'bottle'}${qty == 1 ? '' : 's'} (${p.pack || '?'} ${u})` : `${qty} ${u} (single dose)`;
+  if (p.cat === 'med' || p.cat === 'consumable') return as === 'pack' ? `${qty} ${crPackPl(p.packName, +qty)} (${p.pack || '?'} ${u})` : `${qty} ${u} (single dose)`;
   return `${qty} ${u === 'each' ? '' : u}`.trim();
 }
 function crSeed() { // the starting price list (prices to fill in from the ezyVet export), templates and settings — once per database
