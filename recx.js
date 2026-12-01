@@ -29,7 +29,7 @@ const REC_EMOJI = /(?:[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}]\uFE0F?\u200
 function recStripEmoji(root) { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); const L = []; while (w.nextNode()) L.push(w.currentNode); L.forEach((n) => { const v = n.nodeValue.replace(REC_EMOJI, ''); if (v !== n.nodeValue) n.nodeValue = v; });
   root.querySelectorAll('button, a.btn, option').forEach((b) => { if (!b.textContent.trim()) { const a = (b.getAttribute('aria-label') || '').trim(); b.textContent = a || (/del|remove|unlink/i.test(b.dataset.act || '') ? 'Remove' : '…'); } }); }
 if (typeof crEditHtml === 'function') crEditHtml = (function (orig) { return function (r) { const html = orig.apply(this, arguments); try { if (!r) return html; const tp = document.createElement('template'); tp.innerHTML = html; const root = tp.content;
-  const travel = root.querySelector('.cr-sec[data-sec=travel]'); if (travel) { if (!recFarmType(r) || recNoAppt(r)) travel.remove(); else recStripEmoji(travel); }
+  const travel = root.querySelector('.cr-sec[data-sec=travel]'); if (travel) { if (!recFarmType(r) || recNoAppt(r)) travel.remove(); else { recRouteSummary(r, travel); recStripEmoji(travel); } }
   if (recNoAppt(r)) { const st = root.querySelector('input[data-crf=start]'); const g = st && st.closest('.grid2'); if (g) g.remove(); const br = root.querySelector('[data-act=cr-bradd]'); const bf = br && br.closest('.f'); if (bf) bf.remove();
     root.querySelectorAll('.cr-sec[data-sec=visit] .hint').forEach((x) => { if (/^Time worked/.test(x.textContent.trim())) x.remove(); }); const ah = root.querySelector('.cr-sec[data-sec=ah]'); if (ah) ah.remove();
     const vis = root.querySelector('.cr-sec[data-sec=visit] h3'); if (vis) vis.insertAdjacentHTML('afterend', '<div class="hint" style="margin-bottom:6px">No appointment required — for selling products, certificates and consumables. Procedures and medications need an appointment.</div>'); }
@@ -70,3 +70,21 @@ document.addEventListener('click', async (e) => { const el = e.target.closest &&
   const pick = document.querySelector(`input[name="recsch-${CSS.escape(p.id)}"]:checked`); if (!pick) { toast('Choose S4, S8, OTC or Consumable first'); return; }
   p.sched = pick.value; touch(p); if (typeof JOBS_CACHE !== 'undefined') JOBS_CACHE = null; save(); if (window.Sync) Sync.soon(); toast(`✓ ${p.name}: ${p.sched}`); renderAll();
   setTimeout(() => { const nx = document.querySelector('[data-act=rec-schedsave]'); if (nx) nx.closest('.card, li, .job') ? nx.closest('.card, li, .job').scrollIntoView({ block: 'center' }) : nx.scrollIntoView({ block: 'center' }); }, 60); }, true);
+
+/* Farms visited and travel: a plain route summary above the tick box, and what the tick box does */
+function recRouteSummary(r, sec) { try {
+  const ends = (k) => { const x = typeof u13RouteEnd === 'function' ? u13RouteEnd(r, k) : { kind: 'home' }; if (x.kind === 'farm') { const f = IDX.farms.get(x.fid); return f ? f.name || f.address || 'a farm' : 'a farm'; } if (x.kind === 'place') return x.text || 'somewhere else'; return 'Homebase'; };
+  const stops = (r.stops || []).map((st) => Bk.stopName(st)).filter(Boolean); const tr = crTravel(r) || []; const off = typeof u13RouteOff === 'function' && u13RouteOff(r);
+  const path = [ends('routeFrom'), ...stops.map((n, i) => `${i + 1}. ${n}`), ends('routeTo')];
+  const kmKnown = tr.filter((x) => x.km != null); const sum = kmKnown.reduce((t, x) => t + (+x.km || 0), 0);
+  const kmLine = off && +r.routeKm ? `Charged on the total km driven that you entered: <b>${+r.routeKm} km</b>.`
+    : tr.length ? `Charged on each farm's return km from homebase: ${tr.map((x) => `${h(x.name)} <b>${x.km == null ? 'no km saved' : x.km + ' km'}</b>${x.pct ? ` (${x.pct}% off — ${h(String(x.why || '').replace(/^\d+% off — /, ''))})` : ''}`).join(' + ')}${kmKnown.length > 1 ? ` = <b>${Math.round(sum)} km</b>` : ''}.` : 'No farms added yet, so no travel is charged.';
+  sec.querySelectorAll('.hint').forEach((x) => { if (/^🚗/.test(x.textContent.trim())) x.remove(); }); // the per-farm km lines — now in the summary
+  const box = document.createElement('div'); box.className = 'rec-route';
+  box.innerHTML = `<div class="lbl">Route summary</div><div class="rec-route-path">${path.map((x) => `<span>${h(x)}</span>`).join('<span class="rec-arrow" aria-hidden="true">→</span>')}</div><div class="hint">${kmLine}</div>`;
+  const tick = sec.querySelector('input[data-crf=routeOk]'); const lab = tick && tick.closest('label');
+  if (lab) { lab.before(box); const b = lab.querySelector('b'); if (b) b.textContent = 'This is the route we actually took'; [...lab.childNodes].forEach((n) => { if (n.nodeType === 3 && /start, the farms/.test(n.nodeValue)) n.nodeValue = ''; });
+    lab.insertAdjacentHTML('afterend', `<div class="hint" style="margin:2px 0 8px">Tick once you've checked the route summary matches where you actually went — travel is charged from it. Until it's ticked the invoice can't be sent for approval. It doesn't stop the record being finalised (you're asked to confirm), but the invoice still waits for the tick.</div>`); }
+  else sec.appendChild(box);
+} catch (e) { console.warn('route summary', e); } }
+(function () { const st = document.createElement('style'); st.textContent = '.rec-route{border:1px solid var(--line,#ddd);border-radius:10px;padding:8px 10px;margin:8px 0 4px;background:var(--card2,#f7f7f5)}.rec-route-path{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;font-weight:600;margin:2px 0 4px}.rec-arrow{color:var(--muted,#888);font-weight:400}'; document.head.appendChild(st); })();
