@@ -105,3 +105,16 @@ if (typeof SETUP !== 'undefined' && typeof U8_TRY !== 'undefined') [
   ['chk260-names', 'Check: 🏷 Shortcut names', 'Settings → Clinical records → Clinical record templates → 🏷 Shortcut names in templates: name -IDMOB "Mob ID" → Save. On a record the choice now reads Mob ID.', 'settings'],
   ['chk260-dose', 'Check: dose calculator → crush side notes', 'Record → Dose calculator: 600 kg, add Oxytetracycline 300mg/mL — long acting → ✓ Yes, I used this. The crush side notes get "60mL Oxytetracycline 300mg/mL - IM", and Medications → Found in the notes offers it to bill.', 'u13:rec'],
 ].forEach(([id, t, tryIt, go]) => { U8_TRY[id] = tryIt; U8_TO[id] = go; if (SETUP.some((x) => x.id === id)) return; SETUP.push({ id, t, steps: [tryIt, `<button type="button" class="btn small" data-act="u8-go" data-go="${go}">➡️ Take me there</button>`, 'If it does what you want, tick <b>✓ Done</b>. If not, tell Claude what\'s wrong.'] }); });
+
+/* ---------- v2.60.3: pick lists that were made before their shortcuts were in the app (choices still reading "-ID-SINGLE") get their branches now ---------- */
+function tsUpgrade(dry) { if (typeof shList !== 'function' || !Object.keys(shList()).length) return 0; let n = 0;
+  crTpls().forEach((t) => { let ch = false; (t.sections || []).forEach((s) => { const L = s.inputs || []; for (let qi = 0; qi < L.length; qi++) { const inp = L[qi]; if (!Array.isArray(inp.opts)) continue; const kids = [];
+      inp.opts.forEach((o, i) => { const sc = shFind(String(o).trim()); if (!sc || (inp.brc && inp.brc[i])) return; if (tsHasPick(sc)) { if (dry) { n++; return; } const nm = tsName(sc); const B = tsBuild(shList()[sc], `${inp.k}b${i}`, 1, [sc]).map((x) => (x.show ? x : { ...x, show: { k: inp.k, i } }));
+          inp.brc = inp.brc || []; inp.brc[i] = sc; for (let j = 0; j < inp.opts.length; j++) if (inp.brc[j] === undefined) inp.brc[j] = null; inp.br = [...(inp.br || []), nm]; inp.opts[i] = nm; kids.push(...B); n++; ch = true; }
+        else { const w = tsAns(o); if (w !== o) { if (dry) { n++; return; } inp.opts[i] = w; n++; ch = true; } } });
+      if (kids.length) { let at = qi + 1; while (at < L.length && L[at].show && (L[at].show.k === inp.k || L[at].show.k.startsWith(inp.k + 'b'))) at++; L.splice(at, 0, ...kids); } } });
+    if (ch && !dry) { if (t.from === 'ezyvet') t.edited = true; touch(t); } });
+  if (n && !dry) { save(); if (window.Sync) Sync.soon(); } return n; }
+if (typeof tsAuto === 'function') tsAuto = (function (orig) { return function () { orig.apply(this, arguments); try { if (tsUpgrade(true)) { const n = tsUpgrade(false); console.log('shortcut choices → branches', n); if (!document.querySelector('#sheet, #askbox')) renderAll(); } } catch (e) { console.warn(e); } }; })(tsAuto);
+setTimeout(() => { try { tsAuto(); } catch (e) { } }, 3000);
+setInterval(() => { try { tsAuto(); } catch (e) { } }, 60000);
