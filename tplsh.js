@@ -18,7 +18,7 @@ const tsHasPick = (sc) => /#INPUT#/.test(String((typeof shList === 'function' ? 
 function tsAns(a) { const sc = typeof shFind === 'function' ? shFind(a) : null; if (!sc) return a; const t = String(shList()[sc] || ''); return /#INPUT#/.test(t) ? a : (typeof shClean === 'function' ? shClean(t) : t).replace(/\s+/g, ' ').trim() || a; }
 function tsBuild(text, base, depth, chain) { // ezyVet shortcut text → template inputs; answers that are shortcuts with pick lists become branches (up to 3 levels)
   depth = depth || 0; chain = chain || []; const out = []; let n = 0; const key = () => `${base || 'sc'}_${++n}`;
-  String(text || '').replace(/\r\n?/g, '\n').split('\n').forEach((line) => { let last = 0; let m; const RX = new RegExp(TS_RX.source, 'g'); let any = false;
+  String(text || '').replace(/\r\n?/g, '\n').replace(/#INPUT#\[[^\]]*\]/g, (m) => m.replace(/\s*\n\s*/g, ' ')).split('\n').forEach((line) => { /* a pick list written over two lines stays one pick list */ let last = 0; let m; const RX = new RegExp(TS_RX.source, 'g'); let any = false;
     while ((m = RX.exec(line))) { any = true; const lead = line.slice(last, m.index).trim(); last = m.index + m[0].length;
       const P = m[1].split('/'); const rawQ = (P.shift() || '').trim(); const own = P.some((x) => !x.trim()); const raw = P.map((x) => x.trim()).filter(Boolean);
       const quoted = /^['‘’"].*['‘’"]$/.test(rawQ); const q = rawQ.replace(/^['‘’"]+|['‘’"]+$/g, '').replace(/:\s*$/, '').trim();
@@ -108,7 +108,7 @@ if (typeof SETUP !== 'undefined' && typeof U8_TRY !== 'undefined') [
 
 /* ---------- v2.60.3: pick lists that were made before their shortcuts were in the app (choices still reading "-ID-SINGLE") get their branches now ---------- */
 function tsUpgrade(dry) { if (typeof shList !== 'function' || !Object.keys(shList()).length) return 0; let n = 0;
-  crTpls().forEach((t) => { let ch = false; (t.sections || []).forEach((s) => { const L = s.inputs || []; for (let qi = 0; qi < L.length; qi++) { const inp = L[qi]; if (!Array.isArray(inp.opts)) continue; const kids = [];
+  crTpls().forEach((t) => { let ch = false; (t.sections || []).forEach((s) => { const L = s.inputs || []; for (let qi = 0; qi < L.length; qi++) { const inp = L[qi]; if (inp.fixed && /#INPUT#\[/.test(inp.fixed)) { if (dry) { n++; continue; } const B = tsBuild(inp.fixed, inp.k, 1, []).map((x) => (x.show || !inp.show ? x : { ...x, show: inp.show })); L.splice(qi, 1, ...B); n++; ch = true; qi--; continue; } if (!Array.isArray(inp.opts)) continue; const kids = [];
       inp.opts.forEach((o, i) => { const sc = shFind(String(o).trim()); if (!sc || (inp.brc && inp.brc[i])) return; if (tsHasPick(sc)) { if (dry) { n++; return; } const nm = tsName(sc); const B = tsBuild(shList()[sc], `${inp.k}b${i}`, 1, [sc]).map((x) => (x.show ? x : { ...x, show: { k: inp.k, i } }));
           inp.brc = inp.brc || []; inp.brc[i] = sc; for (let j = 0; j < inp.opts.length; j++) if (inp.brc[j] === undefined) inp.brc[j] = null; inp.br = [...(inp.br || []), nm]; inp.opts[i] = nm; kids.push(...B); n++; ch = true; }
         else { const w = tsAns(o); if (w !== o) { if (dry) { n++; return; } inp.opts[i] = w; n++; ch = true; } } });
