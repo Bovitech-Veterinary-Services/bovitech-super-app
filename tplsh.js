@@ -19,7 +19,7 @@ function tsAns(a) { const sc = typeof shFind === 'function' ? shFind(a) : null; 
 function tsBuild(text, base, depth, chain) { // ezyVet shortcut text → template inputs; answers that are shortcuts with pick lists become branches (up to 3 levels)
   depth = depth || 0; chain = chain || []; const out = []; let n = 0; const key = () => `${base || 'sc'}_${++n}`;
   String(text || '').replace(/\r\n?/g, '\n').replace(/#INPUT#\[[^\]]*\]/g, (m) => (typeof tfOn === 'function' && tfOn('pl2') ? m.replace(/\s*\n\s*/g, ' ') : m)).split('\n').forEach((line) => { /* a pick list written over two lines stays one pick list */ let last = 0; let m; const RX = new RegExp(TS_RX.source, 'g'); let any = false;
-    while ((m = RX.exec(line))) { any = true; const lead = line.slice(last, m.index).trim(); last = m.index + m[0].length;
+    while ((m = RX.exec(line))) { any = true; const lead = line.slice(last, m.index).trim(); last = m.index + m[0].length; if (m[1].trim() === '~') { out.push({ k: key(), l: '', once: true }); continue; } /* v2.62: a retired question keeps its place so older answers stay matched */
       const P = m[1].split('/'); const rawQ = (P.shift() || '').trim(); const own = P.some((x) => !x.trim()); const raw = P.map((x) => x.trim()).filter(Boolean);
       const quoted = /^['‘’"].*['‘’"]$/.test(rawQ); const q = rawQ.replace(/^['‘’"]+|['‘’"]+$/g, '').replace(/:\s*$/, '').trim();
       const inp = { k: key() }; const kids = []; const brc = [];

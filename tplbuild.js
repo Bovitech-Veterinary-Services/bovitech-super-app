@@ -16,7 +16,7 @@ function tbxParse(text) { const T = []; let last = 0; let nl = false; const s = 
     const l = raw.replace(/^['‘’"]+|['‘’"]+$/g, '').replace(/:\s*$/, '').trim(); T.push({ raw, l, l0: l, opts: P.map((x) => x.trim()).filter(Boolean), other: P.some((x) => !x.trim()), nl: nl && T.length > 0 }); nl = false; }
   txt(s.slice(last)); return T; }
 function tbxSer(T) { return T.map((x, i) => { const sep = i === 0 ? '' : x.nl ? '\n' : ' '; if (x.fixed != null) return sep + x.fixed;
-  let q; if (x.raw != null && x.l === x.l0) q = x.raw; else { const r = x.raw || ''; q = /^['‘’"]/.test(r) ? `'${x.l}'` : x.l + (x.raw == null || /:\s*$/.test(r) ? ':' : ''); }
+  if (x.raw === '~') return `${sep}#INPUT#[~]`; let q; if (x.raw != null && x.l === x.l0) q = x.raw; else { const r = x.raw || ''; q = /^['‘’"]/.test(r) ? `'${x.l}'` : x.l + (x.raw == null || /:\s*$/.test(r) ? ':' : ''); }
   const parts = [q, ...(x.opts || []).map((o) => String(o).replace(/[\/\]]/g, ' ').trim()).filter(Boolean)]; if (x.other) parts.push(' ');
   return `${sep}#INPUT#[${parts.length > 1 ? parts.join('/') : q + '/ '}]`; }).join(''); }
 const tbxText = (code) => (TXE && TXE.sh && TXE.sh[code] ? tbxSer(TXE.sh[code]) : (shList()[code] || ''));
@@ -43,9 +43,9 @@ function tbxSetHtml(si, qi, inp) { const pick = Array.isArray(inp.opts); const o
     ${pick ? ck('noX', 'An X in an answer is a box to type in', !inp.noX) : ''}
     ${ck('req', 'Must be answered before finalising', inp.req)}</div></details>`; }
 function tbxShRowsHtml(code) { const T = TXE.sh[code] || (TXE.sh[code] = tbxParse(shList()[code] || ''));
-  return T.map((x, j) => `<div class="tbx-srow" data-j="${j}"><div class="cr-row" style="gap:6px;flex-wrap:wrap">${x.fixed != null ? `<span class="hint" style="min-width:80px">Wording</span><input class="tbx-sf" data-code="${h(code)}" data-j="${j}" value="${h(x.fixed)}" aria-label="Wording" style="flex:1;min-width:160px">`
+  return T.map((x, j) => x.raw === '~' ? '' : `<div class="tbx-srow" data-j="${j}"><div class="cr-row" style="gap:6px;flex-wrap:wrap">${x.fixed != null ? `<span class="hint" style="min-width:80px">Wording</span><input class="tbx-sf" data-code="${h(code)}" data-j="${j}" value="${h(x.fixed)}" aria-label="Wording" style="flex:1;min-width:160px">`
       : `<span class="hint" style="min-width:80px">Pick list</span><input class="tbx-sl" data-code="${h(code)}" data-j="${j}" value="${h(x.l)}" aria-label="Question" style="flex:1;min-width:160px">`}
-    <button type="button" class="btn small" data-act="tbx-smv" data-code="${h(code)}" data-j="${j}" data-d="-1" aria-label="Move up">↑</button><button type="button" class="btn small" data-act="tbx-smv" data-code="${h(code)}" data-j="${j}" data-d="1" aria-label="Move down">↓</button><button type="button" class="btn small" data-act="tbx-sdel" data-code="${h(code)}" data-j="${j}" aria-label="Delete">🗑️</button></div>
+    <button type="button" class="btn small" data-act="tbx-sdel" data-code="${h(code)}" data-j="${j}" aria-label="Delete">🗑️</button></div>
     ${x.fixed != null ? '' : `<textarea class="tbx-so" data-code="${h(code)}" data-j="${j}" rows="${Math.min(8, Math.max(2, (x.opts || []).length + 1))}" aria-label="Options, one per line">${h((x.opts || []).join('\n'))}</textarea>
       <div class="cr-chks"><label class="bk-radio"><input type="checkbox" class="tbx-sx" data-code="${h(code)}" data-j="${j}" ${x.other ? 'checked' : ''}> Allow "Other — type it"</label>`}
     ${j ? `<label class="bk-radio"><input type="checkbox" class="tbx-snl" data-code="${h(code)}" data-j="${j}" ${x.nl ? 'checked' : ''}> Starts a new line</label>` : ''}${x.fixed != null ? '' : '</div>'}</div>`).join('') || '<div class="hint">Nothing in this list yet.</div>'; }
@@ -74,7 +74,8 @@ document.addEventListener('click', async (e) => { const el = e.target.closest &&
   if (a === 'tbx-shopen') { TXE.shOpen = TXE.shOpen === code ? null : code; return txDraw(`.tbx-shed`); }
   const T = code && (TXE.sh[code] || (TXE.sh[code] = tbxParse(shList()[code] || ''))); const j = +el.dataset.j;
   if (a === 'tbx-sadd') { T.push(el.dataset.ty === 'f' ? { fixed: '', nl: true } : { l: '', opts: [], other: true, nl: true }); return txDraw(`.tbx-srow[data-j="${T.length - 1}"] input`); }
-  if (a === 'tbx-sdel') { T.splice(j, 1); if (T[0]) T[0].nl = false; return txDraw('.tbx-shed'); }
+  if (a === 'tbx-sdel') { const nk = (L) => tsBuild(tbxSer(L), 'z', 3, []).filter((x) => /^z_\d+$/.test(x.k)).length; const n0 = nk(T); const R = T.map((x, i) => (i === j ? { raw: '~', l: '~', l0: '~', opts: [], nl: x.nl } : x)); const D2 = T.filter((x, i) => i !== j);
+    TXE.sh[code] = nk(D2) === n0 ? D2 : R; if (TXE.sh[code][0]) TXE.sh[code][0].nl = false; return txDraw('.tbx-shed'); }
   if (a === 'tbx-smv') { const k = j + +el.dataset.d; if (k < 0 || k >= T.length) return; const [x] = T.splice(j, 1); T.splice(k, 0, x); return txDraw(`.tbx-srow[data-j="${k}"]`); }
   if (a === 'tbx-shist') { const v = await tbxPickVersion('sh:' + code, tsName(code)); if (v == null) return; TXE.sh[code] = tbxParse(v); txDraw('.tbx-shed'); toast('Earlier version is in the editor — Save to keep it'); return; }
   if (a === 'tbx-shown') { const inp = TXE.t.sections[+el.dataset.si].inputs[+el.dataset.qi]; const i = +el.dataset.i; const old = inp.brc[i]; const L = shList();
