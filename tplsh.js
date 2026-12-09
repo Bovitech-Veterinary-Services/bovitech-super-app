@@ -38,7 +38,7 @@ function tsBuild(text, base, depth, chain) { // ezyVet shortcut text → templat
 function tsExpand(inp) { if (!inp || !inp.ezy || !inp.ezy.length || typeof shList !== 'function') return null; const L = []; for (const code of inp.ezy) { const sc = shFind('-' + code) || shFind(code); if (!sc) return null; const t = shList()[sc]; if (!/#INPUT#/.test(t || '')) { L.push({ k: inp.k + '_' + L.length, l: '', fixed: shClean(t) }); continue; } L.push(...tsBuild(t, inp.k, 0, [sc])); }
   if (L[0] && !L[0].join && inp.l && inp.ezy.length === 1 && L.length > 1) L[0].first = inp.l; return L; }
 function tsAllRun(dry) { const miss = {}; let boxes = 0, tpls = 0;
-  crTpls().forEach((t) => { let ch = false; (t.sections || []).forEach((s) => { const out = []; (s.inputs || []).forEach((i) => { if (i.ezy && i.ezy.length && (i.text || !i.opts)) { const L = tsExpand(i); if (L) { out.push(...L.map((x) => { const y = { ...x }; delete y.first; return y; })); boxes++; ch = true; return; } i.ezy.forEach((c) => { miss[c] = (miss[c] || 0) + 1; }); } out.push(i); }); if (!dry) s.inputs = out; });
+  crTpls().forEach((t) => { let ch = false; (t.sections || []).forEach((s) => { const out = []; (s.inputs || []).forEach((i) => { if (i.ezy && i.ezy.length && (i.text || !i.opts)) { const L = tsExpand(i); if (L) { out.push(...tsSlim(L).map((x) => { const y = { ...x }; delete y.first; return y; })); boxes++; ch = true; return; } i.ezy.forEach((c) => { miss[c] = (miss[c] || 0) + 1; }); } out.push(i); }); if (!dry) s.inputs = out; });
     if (ch) { tpls++; if (!dry) { if (t.from === 'ezyvet') t.edited = true; touch(t); } } });
   if (!dry && boxes) { save(); if (window.Sync) Sync.soon(); } return { boxes, tpls, miss }; }
 
@@ -59,12 +59,12 @@ if (typeof txBodyHtml === 'function') txBodyHtml = (function (orig) { return fun
       q.insertAdjacentHTML('beforeend', `<div class="cr-row" style="gap:6px;flex-wrap:wrap;margin-top:4px"><span class="hint">ezyVet shortcut: ${inp.ezy.map((c) => '-' + h(c)).join(', ')}</span>${ok ? `<button type="button" class="btn small primary" data-act="ts-one" data-si="${si}" data-qi="${q.dataset.qi}">⌨️ Turn into pick lists</button>` : '<span class="hint">— not in ⌨️ Shortcuts yet (use ⌨️ Add pick lists from a shortcut and paste it)</span>'}</div>`); }); });
   const out = document.createElement('div'); out.appendChild(tp.content); return out.innerHTML; } catch (e) { return html; } }; })(txBodyHtml);
 document.addEventListener('click', async (e) => { const el = e.target.closest && e.target.closest('[data-act=ts-add],[data-act=ts-one]'); if (!el || !TXE || !el.closest('#tpx-body')) return; e.preventDefault(); e.stopPropagation(); txRead(); const sec = TXE.t.sections[+el.dataset.si]; if (!sec) return;
-  if (el.dataset.act === 'ts-one') { const qi = +el.dataset.qi; const L = tsExpand(sec.inputs[qi]); if (!L) return; sec.inputs.splice(qi, 1, ...L.map((x) => { const y = { ...x }; delete y.first; return y; })); TXE.focus = +el.dataset.si; txDraw(`.tpx-sec[data-si="${el.dataset.si}"]`); toast(`✓ ${L.filter((x) => !x.fixed).length} pick lists added — check them, then Save`); return; }
+  if (el.dataset.act === 'ts-one') { const qi = +el.dataset.qi; const L = tsExpand(sec.inputs[qi]); if (!L) return; sec.inputs.splice(qi, 1, ...tsSlim(L).map((x) => { const y = { ...x }; delete y.first; return y; })); TXE.focus = +el.dataset.si; txDraw(`.tpx-sec[data-si="${el.dataset.si}"]`); toast(`✓ ${L.filter((x) => !x.fixed).length} pick lists added — check them, then Save`); return; }
   const ks = typeof shList === 'function' ? Object.keys(shList()).filter((k) => /#INPUT#/.test(shList()[k])).sort((a, b) => a.localeCompare(b)) : [];
   const ok = await askBox('Add pick lists from a shortcut', `${ks.length ? `<div class="f"><label for="ts-sc">An ezyVet shortcut in the app</label><select id="ts-sc" data-ask="sc"><option value="">Choose…</option>${ks.map((k) => `<option value="${h(k)}">${h(k)}</option>`).join('')}</select></div><div class="hint" style="margin:4px 0 8px">Or paste it instead:</div>` : ''}
     <div class="f"><label for="ts-txt">ezyVet's wording, as it is in ezyVet (#INPUT#[Tag:/black/blue/ ] …)</label><textarea id="ts-txt" data-ask="txt" rows="6"></textarea></div><div class="hint">Each #INPUT#[…] becomes a pick list: the first part is the question, the rest are the options; an empty option at the end means "Other — type it".</div>`, 'Add the pick lists', false, 'Cancel');
   if (!ok) return; const f = { ...ASK_FORM }; const txt = (f.txt || '').trim() || (f.sc ? shList()[f.sc] : ''); if (!/#INPUT#\[/.test(txt || '')) { toast('Choose a shortcut or paste its #INPUT#[…] wording'); return; }
-  const L = tsBuild(txt, 'p' + Math.random().toString(36).slice(2, 5), 0, f.sc ? [f.sc] : []); sec.inputs.push(...L); TXE.focus = +el.dataset.si; txDraw(`.tpx-sec[data-si="${el.dataset.si}"]`); toast(`✓ ${L.filter((x) => !x.fixed).length} pick lists added — check them, then Save`); }, true);
+  const L = tsBuild(txt, 'p' + Math.random().toString(36).slice(2, 5), 0, f.sc ? [f.sc] : []); sec.inputs.push(...tsSlim(L)); TXE.focus = +el.dataset.si; txDraw(`.tpx-sec[data-si="${el.dataset.si}"]`); toast(`✓ ${L.filter((x) => !x.fixed).length} pick lists added — check them, then Save`); }, true);
 /* the record screen: a follow-on question sits beside the one before it */
 (function () { const st = document.createElement('style'); st.textContent = '.cr-tsec .f.ts-join{margin-top:-4px}'; document.head.appendChild(st); })();
 if (typeof SETUP !== 'undefined' && typeof U8_TRY !== 'undefined') [
@@ -108,8 +108,8 @@ if (typeof SETUP !== 'undefined' && typeof U8_TRY !== 'undefined') [
 
 /* ---------- v2.60.3: pick lists that were made before their shortcuts were in the app (choices still reading "-ID-SINGLE") get their branches now ---------- */
 function tsUpgrade(dry) { if (typeof shList !== 'function' || !Object.keys(shList()).length) return 0; let n = 0;
-  crTpls().forEach((t) => { let ch = false; (t.sections || []).forEach((s) => { const L = s.inputs || []; for (let qi = 0; qi < L.length; qi++) { const inp = L[qi]; if (inp.fixed && /#INPUT#\[/.test(inp.fixed)) { if (dry) { n++; continue; } const B = tsBuild(inp.fixed, inp.k, 1, []).map((x) => (x.show || !inp.show ? x : { ...x, show: inp.show })); L.splice(qi, 1, ...B); n++; ch = true; qi--; continue; } if (!Array.isArray(inp.opts)) continue; const kids = [];
-      inp.opts.forEach((o, i) => { const sc = shFind(String(o).trim()); if (!sc || (inp.brc && inp.brc[i])) return; if (tsHasPick(sc)) { if (dry) { n++; return; } const nm = tsName(sc); const B = tsBuild(shList()[sc], `${inp.k}b${i}`, 1, [sc]).map((x) => (x.show ? x : { ...x, show: { k: inp.k, i } }));
+  crTpls().forEach((t) => { let ch = false; (t.sections || []).forEach((s) => { const L = s.inputs || []; for (let qi = 0; qi < L.length; qi++) { const inp = L[qi]; if (inp.fixed && /#INPUT#\[/.test(inp.fixed)) { if (dry) { n++; continue; } const B = tsSlim(tsBuild(inp.fixed, inp.k, 1, [])).map((x) => (x.show || !inp.show ? x : { ...x, show: inp.show })); L.splice(qi, 1, ...B); n++; ch = true; qi--; continue; } if (!Array.isArray(inp.opts)) continue; const kids = [];
+      inp.opts.forEach((o, i) => { const sc = shFind(String(o).trim()); if (!sc || (inp.brc && inp.brc[i])) return; if (tsHasPick(sc)) { if (dry) { n++; return; } const nm = tsName(sc); const B = [];
           inp.brc = inp.brc || []; inp.brc[i] = sc; for (let j = 0; j < inp.opts.length; j++) if (inp.brc[j] === undefined) inp.brc[j] = null; inp.br = [...(inp.br || []), nm]; inp.opts[i] = nm; kids.push(...B); n++; ch = true; }
         else { const w = tsAns(o); if (w !== o) { if (dry) { n++; return; } inp.opts[i] = w; n++; ch = true; } } });
       if (kids.length) { let at = qi + 1; while (at < L.length && L[at].show && (L[at].show.k === inp.k || L[at].show.k.startsWith(inp.k + 'b'))) at++; L.splice(at, 0, ...kids); } } });
@@ -118,3 +118,19 @@ function tsUpgrade(dry) { if (typeof shList !== 'function' || !Object.keys(shLis
 if (typeof tsAuto === 'function') tsAuto = (function (orig) { return function () { orig.apply(this, arguments); try { if (tsUpgrade(true)) { const n = tsUpgrade(false); console.log('shortcut choices → branches', n); if (!document.querySelector('#sheet, #askbox')) renderAll(); } } catch (e) { console.warn(e); } }; })(tsAuto);
 setTimeout(() => { try { tsAuto(); } catch (e) { } }, 3000);
 setInterval(() => { try { tsAuto(); } catch (e) { } }, 60000);
+
+/* ---------- v2.60.6: branches are built when a record is shown — never saved into the template (they made templates 40× bigger) ---------- */
+function tsSlim(L) { const byK = new Map(L.map((x) => [x.k, x])); const gone = new Set();
+  L.forEach((x) => { let cur = x; let n = 0; while (cur && cur.show && n++ < 10) { const P = byK.get(cur.show.k); if (!P) break; if (gone.has(P.k) || (P.brc && P.brc[cur.show.i])) { gone.add(x.k); break; } cur = P; } });
+  return L.filter((x) => !gone.has(x.k)); }
+const TS_X = new Map();
+function tsExpandTpl(t) { try { if (!t || !t.sections || typeof shList !== 'function') return t; if (!t.sections.some((s) => (s.inputs || []).some((i) => i.brc))) return t;
+  const r = shRec() || {}; const key = `${t._u}|${t._rev}|${r._u}|${r._rev}|${JSON.stringify(r.names || {})}`; const c = TS_X.get(t.id); if (c && c.key === key) return c.val;
+  const val = { ...t, sections: t.sections.map((s) => { const out = []; (s.inputs || []).forEach((inp) => { out.push(inp); if (!inp.brc) return; inp.brc.forEach((code, i) => { if (!code || !shList()[code]) return; const nm = tsName(code); const ix = (inp.opts || []).indexOf(nm) >= 0 ? (inp.opts || []).indexOf(nm) : i;
+      tsBuild(shList()[code], `${inp.k}b${i}`, 1, [code]).forEach((x) => out.push(x.show ? x : { ...x, show: { k: inp.k, i: ix } })); }); }); return { ...s, inputs: out }; }) };
+  TS_X.set(t.id, { key, val }); return val; } catch (e) { console.warn('expand', e); return t; } }
+window.tsExpandTpl = tsExpandTpl;
+/* shrink templates already saved with their branches in them */
+function tsSlimAll() { if (typeof crTpls !== 'function') return; let n = 0; crTpls().forEach((t) => { let ch = false; (t.sections || []).forEach((s) => { const L = s.inputs || []; if (!L.some((i) => i.brc)) return; const S2 = tsSlim(L); if (S2.length !== L.length) { s.inputs = S2; ch = true; } }); if (ch) { touch(t); n++; } });
+  if (n) { save(); if (window.Sync) Sync.soon(); console.log('templates slimmed', n); } return n; }
+setTimeout(() => { try { tsSlimAll(); } catch (e) { console.warn(e); } }, 1500); setInterval(() => { try { tsSlimAll(); } catch (e) { } }, 120000);

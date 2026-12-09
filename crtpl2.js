@@ -120,7 +120,7 @@ function txDraw(focusSel) { const b = document.getElementById('tpx-body'); if (!
   if (focusSel) { const el = b.querySelector(focusSel); if (el) { el.scrollIntoView({ block: 'center' }); try { el.focus(); } catch (e) { } } } }
 function txSetType(inp, ty) { if (ty === 'opts') { delete inp.text; delete inp.fixed; delete inp.ezy; if (!Array.isArray(inp.opts) || !inp.opts.length) inp.opts = ['']; inp.other = inp.other !== false; }
   else if (ty === 'text') { delete inp.opts; delete inp.fixed; delete inp.other; inp.text = true; } else { delete inp.opts; delete inp.text; delete inp.other; inp.fixed = inp.fixed || inp.l || ''; inp.l = ''; } }
-function txOpen(t0, o) { if (!t0) return; if (!TX_ED()) { return; } o = o || {};
+function txOpen(t0, o) { if (!t0) return; if (t0.id && typeof crTplRaw === 'function' && crTplRaw(t0.id)) t0 = crTplRaw(t0.id); /* edit the saved template, not the one with shortcut branches built in */ if (!TX_ED()) { return; } o = o || {};
   const t = bkClone(t0); t.sections = (t.sections || []).map((s) => ({ ...s, inputs: (s.inputs || []).map((i) => ({ ...i, opts: Array.isArray(i.opts) ? [...i.opts] : i.opts })) }));
   /* conditional questions remember which option shows them, so reordering options doesn't break them */
   const all = t.sections.flatMap((s) => s.inputs); all.forEach((i) => { if (i.show) { const src = all.find((x) => x.k === i.show.k); i._showOpt = src && src.opts ? src.opts[i.show.i] : null; } });

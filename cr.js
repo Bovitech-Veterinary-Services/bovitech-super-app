@@ -112,7 +112,8 @@ CR_CFG_DEFAULTS.push(CR_TPL_PD,
   { id: 'tpl:consult', cfg: 'tpl', name: 'Consult / treatment', who: 'vet', charge: { hour: 'p-vet-hour' }, sections: [{ title: 'Consult', inputs: [{ k: 'history', l: 'History', text: true }, { k: 'exam', l: 'Examination', text: true }, { k: 'dx', l: 'Diagnosis', text: true }, { k: 'plan', l: 'Treatment and plan', text: true }] }] },
   { id: 'tpl:ai', cfg: 'tpl', name: 'Artificial insemination', who: 'tech', charge: { hour: 'p-vet-hour' }, sections: [{ title: 'AI', inputs: [{ k: 'notes', l: 'Notes', text: true }] }], draft: true });
 const crTpls = () => crList('crcfg').filter((x) => x.cfg === 'tpl' && !x.gone).sort((a, b) => (a.order || 50) - (b.order || 50) || a.name.localeCompare(b.name));
-const crTpl = (id) => crCfg(id) || crTpls().find((x) => x.id === id) || null;
+const crTplRaw = (id) => crCfg(id) || crTpls().find((x) => x.id === id) || null; // the saved template (edit this one)
+const crTpl = (id) => { const t = crTplRaw(id); return t && typeof window.tsExpandTpl === 'function' ? window.tsExpandTpl(t) : t; }; // v2.60.6: shortcut branches are built here, never saved into the template
 
 /* ---------------- a record ---------------- */
 function crNewRec(o) { // o: { bk (appointment), bid, cid, date }
