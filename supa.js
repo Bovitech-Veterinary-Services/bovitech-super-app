@@ -413,6 +413,7 @@ const SupaSync = {
     return 0;
   },
   applyRec(k, r) {
+    if (k === 'crcfg' && r && r.data && r.data.cfg === 'tpl' && typeof window.tsSlimTpl === 'function') r = { ...r, data: window.tsSlimTpl(r.data) }; // v2.60.8: a template from another device arrives without built-in shortcut branches (they made templates huge)
     const list = D[k] || (D[k] = []); const i = list.findIndex((x) => x.id === r.id); const l = i >= 0 ? list[i] : null;
     const who = (o) => (k === 'contacts' ? fullName(o) : k === 'farms' ? farmLabel(o) : k === 'bookings' && window.Bk ? 'Booking — ' + Bk.who(o) : o.name || o.id);
     if (D.sync.forceAll && l && l._dirty) return 0; // a backup was just restored here: it replaces what's in the database
@@ -428,6 +429,7 @@ const SupaSync = {
     if (!l._dirty) { if ((l._rev || 0) === r.rev) return 0; adopt(l, s); return 1; } // update in place so open screens keep the same record
     if ((l._rev || 0) === r.rev) return 0; // our change is based on this version — it will upload
     const dropCf = () => { for (let q = D.conflicts.length - 1; q >= 0; q--) if (D.conflicts[q].key === k + ':' + r.id) D.conflicts.splice(q, 1); };
+    if (k === 'crcfg' && (l.cfg === 'tpl' || s.cfg === 'tpl')) { if ((l._u || 0) > (s._u || 0)) { l._rev = r.rev; } else adopt(l, s); dropCf(); return 1; } // templates never clash: the newest is kept
     if (typeof AUTO_KINDS !== 'undefined' && AUTO_KINDS.has(k)) { // made by the app itself (day sheets, change log): never a clash
       if (k === 'bklog' && (l._u || 0) > (s._u || 0)) { const g = l.gone || s.gone; l._rev = r.rev; if (g) l.gone = true; dropCf(); return 1; } // ours is newer: it goes up on top of theirs
       const g = k === 'bklog' && (l.gone || s.gone); adopt(l, s); if (g && !l.gone) { l.gone = true; l._dirty = true; } dropCf();

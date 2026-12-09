@@ -133,3 +133,12 @@ window.tsExpandTpl = tsExpandTpl;
 function tsSlimAll() { if (typeof crTpls !== 'function') return; let n = 0; crTpls().forEach((t) => { let ch = false; (t.sections || []).forEach((s) => { const L = s.inputs || []; if (!L.some((i) => i.brc)) return; const S2 = tsSlim(L); if (S2.length !== L.length) { s.inputs = S2; ch = true; } }); if (ch) { touch(t); n++; } });
   if (n) { save(); if (window.Sync) Sync.soon(); console.log('templates slimmed', n); } return n; }
 setTimeout(() => { try { tsSlimAll(); } catch (e) { console.warn(e); } }, 1500); setInterval(() => { try { tsSlimAll(); } catch (e) { } }, 120000);
+
+/* ---------- v2.60.8: emergency clean-up before anything is drawn — big templates and their sync clashes ---------- */
+function tsSlimTpl(t) { if (!t || !t.sections) return t; let ch = false; const sec = t.sections.map((s) => { const L = s.inputs || []; if (!L.some((i) => i.brc)) return s; const S2 = tsSlim(L); if (S2.length === L.length) return s; ch = true; return { ...s, inputs: S2 }; }); return ch ? { ...t, sections: sec } : t; }
+window.tsSlimTpl = tsSlimTpl;
+let TS_CLEAN = false;
+function tsCleanNow() { try { if (!D || !Array.isArray(D.crcfg)) return; TS_CLEAN = true; const before = (D.conflicts || []).length;
+  if (Array.isArray(D.conflicts)) D.conflicts = D.conflicts.filter((cf) => !(cf.kind === 'crcfg' && ((cf.mine && cf.mine.cfg === 'tpl') || String(cf.id || '').startsWith('tpl:'))));
+  const n = tsSlimAll() || 0; if (n || before !== (D.conflicts || []).length) { save(); if (window.Sync) Sync.soon(); console.log('clean-up: templates', n, 'clashes', before - (D.conflicts || []).length); } } catch (e) { console.warn('clean-up', e); } }
+if (typeof renderAll === 'function') renderAll = (function (orig) { return function () { if (!TS_CLEAN) tsCleanNow(); return orig.apply(this, arguments); }; })(renderAll);
