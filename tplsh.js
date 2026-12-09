@@ -18,7 +18,7 @@ const tsHasPick = (sc) => /#INPUT#/.test(String((typeof shList === 'function' ? 
 function tsAns(a) { const sc = typeof shFind === 'function' ? shFind(a) : null; if (!sc) return a; const t = String(shList()[sc] || ''); return /#INPUT#/.test(t) ? a : (typeof shClean === 'function' ? shClean(t) : t).replace(/\s+/g, ' ').trim() || a; }
 function tsBuild(text, base, depth, chain) { // ezyVet shortcut text → template inputs; answers that are shortcuts with pick lists become branches (up to 3 levels)
   depth = depth || 0; chain = chain || []; const out = []; let n = 0; const key = () => `${base || 'sc'}_${++n}`;
-  String(text || '').replace(/\r\n?/g, '\n').replace(/#INPUT#\[[^\]]*\]/g, (m) => m.replace(/\s*\n\s*/g, ' ')).split('\n').forEach((line) => { /* a pick list written over two lines stays one pick list */ let last = 0; let m; const RX = new RegExp(TS_RX.source, 'g'); let any = false;
+  String(text || '').replace(/\r\n?/g, '\n').split('\n').forEach((line) => { let last = 0; let m; const RX = new RegExp(TS_RX.source, 'g'); let any = false;
     while ((m = RX.exec(line))) { any = true; const lead = line.slice(last, m.index).trim(); last = m.index + m[0].length;
       const P = m[1].split('/'); const rawQ = (P.shift() || '').trim(); const own = P.some((x) => !x.trim()); const raw = P.map((x) => x.trim()).filter(Boolean);
       const quoted = /^['‘’"].*['‘’"]$/.test(rawQ); const q = rawQ.replace(/^['‘’"]+|['‘’"]+$/g, '').replace(/:\s*$/, '').trim();
@@ -108,7 +108,7 @@ if (typeof SETUP !== 'undefined' && typeof U8_TRY !== 'undefined') [
 
 /* ---------- v2.60.3: pick lists that were made before their shortcuts were in the app (choices still reading "-ID-SINGLE") get their branches now ---------- */
 function tsUpgrade(dry) { if (typeof shList !== 'function' || !Object.keys(shList()).length) return 0; let n = 0;
-  crTpls().forEach((t) => { let ch = false; (t.sections || []).forEach((s) => { const L = s.inputs || []; for (let qi = 0; qi < L.length; qi++) { const inp = L[qi]; if (inp.fixed && /#INPUT#\[/.test(inp.fixed)) { if (dry) { n++; continue; } const B = tsSlim(tsBuild(inp.fixed, inp.k, 1, [])).map((x) => (x.show || !inp.show ? x : { ...x, show: inp.show })); L.splice(qi, 1, ...B); n++; ch = true; qi--; continue; } if (!Array.isArray(inp.opts)) continue; const kids = [];
+  crTpls().forEach((t) => { let ch = false; (t.sections || []).forEach((s) => { const L = s.inputs || []; for (let qi = 0; qi < L.length; qi++) { const inp = L[qi]; if (!Array.isArray(inp.opts)) continue; const kids = [];
       inp.opts.forEach((o, i) => { const sc = shFind(String(o).trim()); if (!sc || (inp.brc && inp.brc[i])) return; if (tsHasPick(sc)) { if (dry) { n++; return; } const nm = tsName(sc); const B = [];
           inp.brc = inp.brc || []; inp.brc[i] = sc; for (let j = 0; j < inp.opts.length; j++) if (inp.brc[j] === undefined) inp.brc[j] = null; inp.br = [...(inp.br || []), nm]; inp.opts[i] = nm; kids.push(...B); n++; ch = true; }
         else { const w = tsAns(o); if (w !== o) { if (dry) { n++; return; } inp.opts[i] = w; n++; ch = true; } } });
@@ -119,18 +119,17 @@ if (typeof tsAuto === 'function') tsAuto = (function (orig) { return function ()
 setTimeout(() => { try { tsAuto(); } catch (e) { } }, 3000);
 setInterval(() => { try { tsAuto(); } catch (e) { } }, 60000);
 
-/* ---------- v2.60.6: branches are built when a record is shown — never saved into the template (they made templates 40× bigger) ---------- */
+/* ---------- v2.60.7 speed fix: branches are built when a record is shown — never saved into the template ---------- */
 function tsSlim(L) { const byK = new Map(L.map((x) => [x.k, x])); const gone = new Set();
   L.forEach((x) => { let cur = x; let n = 0; while (cur && cur.show && n++ < 10) { const P = byK.get(cur.show.k); if (!P) break; if (gone.has(P.k) || (P.brc && P.brc[cur.show.i])) { gone.add(x.k); break; } cur = P; } });
   return L.filter((x) => !gone.has(x.k)); }
 const TS_X = new Map();
 function tsExpandTpl(t) { try { if (!t || !t.sections || typeof shList !== 'function') return t; if (!t.sections.some((s) => (s.inputs || []).some((i) => i.brc))) return t;
   const r = shRec() || {}; const key = `${t._u}|${t._rev}|${r._u}|${r._rev}|${JSON.stringify(r.names || {})}`; const c = TS_X.get(t.id); if (c && c.key === key) return c.val;
-  const val = { ...t, sections: t.sections.map((s) => { const out = []; (s.inputs || []).forEach((inp) => { out.push(inp); if (!inp.brc) return; inp.brc.forEach((code, i) => { if (!code || !shList()[code]) return; const nm = tsName(code); const ix = (inp.opts || []).indexOf(nm) >= 0 ? (inp.opts || []).indexOf(nm) : i;
-      tsBuild(shList()[code], `${inp.k}b${i}`, 1, [code]).forEach((x) => out.push(x.show ? x : { ...x, show: { k: inp.k, i: ix } })); }); }); return { ...s, inputs: out }; }) };
+  const val = { ...t, sections: t.sections.map((s) => { const out = []; (s.inputs || []).forEach((inp) => { out.push(inp); if (!inp.brc) return; inp.brc.forEach((code, i) => { if (!code || !shList()[code]) return;
+      tsBuild(shList()[code], `${inp.k}b${i}`, 1, [code]).forEach((x) => out.push(x.show ? x : { ...x, show: { k: inp.k, i } })); }); }); return { ...s, inputs: out }; }) };
   TS_X.set(t.id, { key, val }); return val; } catch (e) { console.warn('expand', e); return t; } }
 window.tsExpandTpl = tsExpandTpl;
-/* shrink templates already saved with their branches in them */
 function tsSlimAll() { if (typeof crTpls !== 'function') return; let n = 0; crTpls().forEach((t) => { let ch = false; (t.sections || []).forEach((s) => { const L = s.inputs || []; if (!L.some((i) => i.brc)) return; const S2 = tsSlim(L); if (S2.length !== L.length) { s.inputs = S2; ch = true; } }); if (ch) { touch(t); n++; } });
   if (n) { save(); if (window.Sync) Sync.soon(); console.log('templates slimmed', n); } return n; }
 setTimeout(() => { try { tsSlimAll(); } catch (e) { console.warn(e); } }, 1500); setInterval(() => { try { tsSlimAll(); } catch (e) { } }, 120000);

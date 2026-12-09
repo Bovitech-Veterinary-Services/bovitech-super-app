@@ -113,7 +113,7 @@ CR_CFG_DEFAULTS.push(CR_TPL_PD,
   { id: 'tpl:ai', cfg: 'tpl', name: 'Artificial insemination', who: 'tech', charge: { hour: 'p-vet-hour' }, sections: [{ title: 'AI', inputs: [{ k: 'notes', l: 'Notes', text: true }] }], draft: true });
 const crTpls = () => crList('crcfg').filter((x) => x.cfg === 'tpl' && !x.gone).sort((a, b) => (a.order || 50) - (b.order || 50) || a.name.localeCompare(b.name));
 const crTplRaw = (id) => crCfg(id) || crTpls().find((x) => x.id === id) || null; // the saved template (edit this one)
-const crTpl = (id) => { const t = crTplRaw(id); return t && typeof window.tsExpandTpl === 'function' ? window.tsExpandTpl(t) : t; }; // v2.60.6: shortcut branches are built here, never saved into the template
+const crTpl = (id) => { const t = crTplRaw(id); return t && typeof window.tsExpandTpl === 'function' ? window.tsExpandTpl(t) : t; }; // v2.60.7: shortcut branches are built here, never saved into the template
 
 /* ---------------- a record ---------------- */
 function crNewRec(o) { // o: { bk (appointment), bid, cid, date }
@@ -141,12 +141,12 @@ function crPdSummary(pr) { // counts from quick entry
 }
 function crProcText(r, pr) { // the written record for one procedure, from the template answers
   const t = crTpl(pr.tpl); if (!t) return ''; const L = [];
-  (t.sections || []).forEach((sec) => { const ls = []; let any = false; sec.inputs.forEach((inp, ii) => { if (inp.show && !crShown(pr, inp)) return; if (inp.fixed) { if (inp.join && ls.length) ls[ls.length - 1] += ' ' + inp.fixed; else ls.push(inp.fixed); return; } let v = (pr.answers || {})[inp.k]; if (v == null || v === '' || (inp.br && inp.br.includes(v))) return; any = true; if (typeof window.txXfill === 'function') v = window.txXfill(pr, inp, v); if (inp.join && ls.length) ls[ls.length - 1] += ' ' + v; else ls.push(inp.l ? `${inp.l}${inp.sent ? '' : ':'} ${v}` : `${v}`); }); if (any) L.push(`${sec.title}:`, ...ls); });
+  (t.sections || []).forEach((sec) => { const ls = []; let any = false; sec.inputs.forEach((inp, ii) => { if (inp.show && !crShown(pr, inp)) return; if (inp.fixed) { if (inp.join && ls.length) ls[ls.length - 1] += ' ' + inp.fixed; else ls.push(inp.fixed); return; } const v = (pr.answers || {})[inp.k]; if (v == null || v === '' || (inp.br && inp.br.includes(v))) return; any = true; if (inp.join && ls.length) ls[ls.length - 1] += ' ' + v; else ls.push(inp.l ? `${inp.l}${inp.sent ? '' : ':'} ${v}` : `${v}`); }); if (any) L.push(`${sec.title}:`, ...ls); });
   if (t.quick === 'pd') { const c = crPdSummary(pr); if (c.n) L.push(`Results: ${c.n} examined — ${c.P + c.H} pregnant${c.H ? ` (${c.H} heavy)` : ''}${c.early || c.late ? ` (early ${c.early}, late ${c.late})` : ''}, ${c.NDP} not detectably pregnant${c.R ? `, ${c.R} recheck` : ''}.`); }
   if (pr.notes) L.push('Notes: ' + pr.notes);
   return L.join('\n');
 }
-const crShown = (pr, inp) => { if (inp.once) return false; if (typeof window.crShownHook === 'function') { const hk = window.crShownHook(pr, inp); if (hk != null) return hk; } /* charged once for the whole appointment instead (billing2.js) */ if (!inp.show) return true; const t = crTpl(pr.tpl); const src = t && t.sections.flatMap((s) => s.inputs).find((x) => x.k === inp.show.k); return !!src && (pr.answers || {})[inp.show.k] === (src.opts || [])[inp.show.i] && (!src.show || src === inp || crShown(pr, src)); }; // v2.60: a branch only shows when its parent shows too
+const crShown = (pr, inp) => { if (inp.once) return false; /* charged once for the whole appointment instead (billing2.js) */ if (!inp.show) return true; const t = crTpl(pr.tpl); const src = t && t.sections.flatMap((s) => s.inputs).find((x) => x.k === inp.show.k); return !!src && (pr.answers || {})[inp.show.k] === (src.opts || [])[inp.show.i] && (!src.show || src === inp || crShown(pr, src)); }; // v2.60: a branch only shows when its parent shows too
 
 /* ---------------- after hours: suggested from the date and times ---------------- */
 function crAhSuggest(r) { // null, 'early' or 'late'
