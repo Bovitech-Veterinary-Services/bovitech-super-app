@@ -18,7 +18,7 @@ const tsHasPick = (sc) => /#INPUT#/.test(String((typeof shList === 'function' ? 
 function tsAns(a) { const sc = typeof shFind === 'function' ? shFind(a) : null; if (!sc) return a; const t = String(shList()[sc] || ''); return /#INPUT#/.test(t) ? a : (typeof shClean === 'function' ? shClean(t) : t).replace(/\s+/g, ' ').trim() || a; }
 function tsBuild(text, base, depth, chain) { // ezyVet shortcut text → template inputs; answers that are shortcuts with pick lists become branches (up to 3 levels)
   depth = depth || 0; chain = chain || []; const out = []; let n = 0; const key = () => `${base || 'sc'}_${++n}`;
-  String(text || '').replace(/\r\n?/g, '\n').split('\n').forEach((line) => { let last = 0; let m; const RX = new RegExp(TS_RX.source, 'g'); let any = false;
+  String(text || '').replace(/\r\n?/g, '\n').replace(/#INPUT#\[[^\]]*\]/g, (m) => (typeof tfOn === 'function' && tfOn('pl2') ? m.replace(/\s*\n\s*/g, ' ') : m)).split('\n').forEach((line) => { /* a pick list written over two lines stays one pick list */ let last = 0; let m; const RX = new RegExp(TS_RX.source, 'g'); let any = false;
     while ((m = RX.exec(line))) { any = true; const lead = line.slice(last, m.index).trim(); last = m.index + m[0].length;
       const P = m[1].split('/'); const rawQ = (P.shift() || '').trim(); const own = P.some((x) => !x.trim()); const raw = P.map((x) => x.trim()).filter(Boolean);
       const quoted = /^['‘’"].*['‘’"]$/.test(rawQ); const q = rawQ.replace(/^['‘’"]+|['‘’"]+$/g, '').replace(/:\s*$/, '').trim();
@@ -125,8 +125,8 @@ function tsSlim(L) { const byK = new Map(L.map((x) => [x.k, x])); const gone = n
   return L.filter((x) => !gone.has(x.k)); }
 const TS_X = new Map();
 function tsExpandTpl(t) { try { if (!t || !t.sections || typeof shList !== 'function') return t; if (!t.sections.some((s) => (s.inputs || []).some((i) => i.brc))) return t;
-  const r = shRec() || {}; const key = `${t._u}|${t._rev}|${r._u}|${r._rev}|${JSON.stringify(r.names || {})}`; const c = TS_X.get(t.id); if (c && c.key === key) return c.val;
-  const val = { ...t, sections: t.sections.map((s) => { const out = []; (s.inputs || []).forEach((inp) => { out.push(inp); if (!inp.brc) return; inp.brc.forEach((code, i) => { if (!code || !shList()[code]) return;
+  const r = shRec() || {}; const key = `${t._u}|${t._rev}|${r._u}|${r._rev}|${JSON.stringify(r.names || {})}|${typeof tfOn === 'function' && tfOn('pl2') ? 1 : 0}`; const c = TS_X.get(t.id); if (c && c.key === key) return c.val;
+  const val = { ...t, sections: t.sections.map((s) => { const out = []; (s.inputs || []).forEach((inp) => { if (inp.fixed && /#INPUT#\[/.test(inp.fixed) && typeof tfOn === 'function' && tfOn('pl2')) { tsBuild(inp.fixed, inp.k, 1, []).forEach((x) => out.push(x.show || !inp.show ? x : { ...x, show: inp.show })); return; } out.push(inp); if (!inp.brc) return; inp.brc.forEach((code, i) => { if (!code || !shList()[code]) return;
       tsBuild(shList()[code], `${inp.k}b${i}`, 1, [code]).forEach((x) => out.push(x.show ? x : { ...x, show: { k: inp.k, i } })); }); }); return { ...s, inputs: out }; }) };
   TS_X.set(t.id, { key, val }); return val; } catch (e) { console.warn('expand', e); return t; } }
 window.tsExpandTpl = tsExpandTpl;
