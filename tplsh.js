@@ -10,8 +10,8 @@ const TS_RX = /#INPUT#\[([^\]]*)\]/g;
 /* the name a shortcut shows under in templates (🏷 Shortcut names): e.g. -IDMOB → "Mob ID" */
 const tsNames = () => ((typeof shRec === 'function' && shRec()) || {}).names || {};
 const TS_DEFN = { 'ID-SINGLE': 'Single animal ID', 'ID-MOB': "Mob's ID", 'ID-SHEEP': 'Sheep ID' };
-function tsDefName(sc) { const c = String(sc || '').replace(/^[-#*]+/, '').toUpperCase(); if (TS_DEFN[c]) return TS_DEFN[c]; const w = c.split(/[-_]+/).filter(Boolean).map((x) => (x.length <= 2 || /^(BCS|NLIS|ECG|ESI|WHP)$/.test(x) ? x : x.toLowerCase()));
-  if (w[0] === 'ID' && w.length > 1) { w.push(w.shift()); } if (w.length && w[0] === w[0].toLowerCase()) w[0] = w[0][0].toUpperCase() + w[0].slice(1); return w.join(' ') || c; } // a readable name until it's renamed: -SX-PREP → "SX prep"
+function tsDefName(sc) { const c = String(sc || '').replace(/^[-#*]+/, '').toUpperCase(); if (TS_DEFN[c]) return TS_DEFN[c]; const w = c.split(/[-_]+/).filter(Boolean).map((x) => (x.length <= 2 || /^(BCS|NLIS|ECG|ESI|WHP|FNA|MSK)$/.test(x) ? x : x.toLowerCase()));
+  if (w[0] === 'pro' && w.length > 1) { w.shift(); w.push('prolapse'); } else if ((w[0] === 'ID' || w[0] === 'exam') && w.length > 1) { w.push(w.shift()); } if (w.length && w[0] === w[0].toLowerCase()) w[0] = w[0][0].toUpperCase() + w[0].slice(1); return w.join(' ') || c; } // a readable name until it's renamed: -SX-PREP → "SX prep"
 const tsName = (sc) => tsNames()[sc] || tsDefName(sc);
 const tsHasPick = (sc) => /#INPUT#/.test(String((typeof shList === 'function' ? shList() : {})[sc] || ''));
 /* the wording of a nested shortcut used as an answer (only when it has no pick lists of its own) */
