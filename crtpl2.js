@@ -9,7 +9,7 @@
 'use strict';
 /* v2.60.9: 🧪 Test features — new features ship switched off; switch one on for this device to try it, or for everyone when it's ready */
 const TF_LIST = { pl2: { n: 'Pick lists — X boxes and 🩺 Choose exams', d: 'An X in an answer becomes a box to type in; Physical examination gets 🩺 Choose exams… (tick which exams to fill in); short typed answers sit on the line; *headings* in shortcuts are bold; pick lists written over two lines convert properly.' } };
-function tfOn(k) { try { const all = (((D && D.settings) || {}).testFeat || {})[k]; if (all) return true; return localStorage.getItem('bvp-tf-' + k) === '1'; } catch (e) { return false; } }
+function tfOn(k) { return true; } // v2.60.10: the test switch is gone — these features are on for everyone
 window.tfOn = tfOn;
 
 const TX_ED = () => true; // 2.59.1: everyone can change the templates
@@ -182,12 +182,4 @@ if (typeof SETUP !== 'undefined' && typeof U8_TRY !== 'undefined') [
   ['chk2604-compact', 'Check: compact pick lists and TAB', 'Open a record → Clinical Record tab: each heading is one line per row like ezyVet (Tag: [Select…] [What number?]). Click the first list, choose an answer, press TAB — the next list opens. TAB carries on into the next heading; Shift+TAB goes back. Settings → ⌨️ Shortcuts → Find a shortcut now hides the ones that don\'t match.', 'u13:rec'],
 ].forEach(([id, t, tryIt, go]) => { U8_TRY[id] = tryIt; U8_TO[id] = go; if (SETUP.some((x) => x.id === id)) return; SETUP.push({ id, t, steps: [tryIt, `<button type="button" class="btn small" data-act="u8-go" data-go="${go}">➡️ Take me there</button>`, 'If it does what you want, tick <b>✓ Done</b>. If not, tell Claude what\'s wrong.'] }); });
 
-/* Settings → Clinical records → 🧪 Test features */
-function tfCard() { const all = ((D.settings || {}).testFeat) || {}; const ed = TX_ED();
-  return `<div class="card"><h3>🧪 Test features</h3><div class="hint" style="margin-bottom:6px">New features arrive switched off. Switch one on <b>for this device</b> to try it — nobody else sees it. When it's ready, switch it on <b>for everyone</b>.</div>${Object.entries(TF_LIST).map(([k, f]) => { const me = localStorage.getItem('bvp-tf-' + k) === '1';
-    return `<div class="kv" style="align-items:flex-start"><div class="v"><b>${h(f.n)}</b>${all[k] ? ' <span class="bk-pill">On for everyone</span>' : ''}<br><span class="hint">${h(f.d)}</span><div class="cr-chks" style="margin-top:4px"><label class="bk-radio"><input type="checkbox" data-tf="${k}" data-scope="me" ${me || all[k] ? 'checked' : ''} ${all[k] ? 'disabled' : ''}> On for this device</label>${ed ? `<label class="bk-radio"><input type="checkbox" data-tf="${k}" data-scope="all" ${all[k] ? 'checked' : ''}> On for everyone</label>` : ''}</div></div></div>`; }).join('')}</div>`; }
-if (typeof crSettingsHtml === 'function') crSettingsHtml = (function (orig) { return function () { const html = orig.apply(this, arguments); try { const w = '<div class="cr-setwrap" data-tab="records">'; return html.includes(w) ? html.replace(w, w + tfCard()) : tfCard() + html; } catch (e) { return html; } }; })(crSettingsHtml);
-document.addEventListener('change', async (e) => { const t = e.target; if (!t.dataset || !t.dataset.tf) return; e.stopImmediatePropagation(); const k = t.dataset.tf;
-  if (t.dataset.scope === 'me') { try { localStorage.setItem('bvp-tf-' + k, t.checked ? '1' : '0'); } catch (x) { } toast(t.checked ? '🧪 On for this device' : 'Off for this device'); }
-  else { if (t.checked && !(await ask(`Switch "${TF_LIST[k].n}" on for everyone?`, 'Yes — everyone'))) { t.checked = false; return; } D.settings.testFeat = { ...(D.settings.testFeat || {}), [k]: t.checked }; touch(D.settings); save(); if (window.Sync) Sync.soon(); toast(t.checked ? '🧪 On for everyone' : 'Off for everyone (devices switched on still have it)'); }
-  if (typeof TS_X !== 'undefined') TS_X.clear(); renderAll(); }, true);
+
