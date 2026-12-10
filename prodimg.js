@@ -1,4 +1,4 @@
-/* Bovitech Super App — v2.63.0 · 2.63.1
+/* Bovitech Super App — v2.63.0 · 2.63.1 · 2.63.2
    · Price list → ✏️ an item → 📸 Photos: each brand of the product gets a 📦 Boxed and a 🧴 Unboxed photo, uploaded from a file
      (on a phone the picker also offers the camera). Clear pictures (600 px, about 45 KB each) that sync and work offline.
    · A brand with no box: 🚫 No box — then only the unboxed photo is needed.
@@ -7,7 +7,7 @@
    · Photos already in Stock → Photos with no brand show under "Not given a brand yet" — tap one to give it a brand and say boxed or unboxed. */
 'use strict';
 
-const PIM_VIEWS = [['boxed', '📦', 'Boxed'], ['unboxed', '🧴', 'Unboxed']];
+const PIM_VIEWS = [['unboxed', '🧴', 'Unboxed'], ['boxed', '📦', 'Boxed']]; // 2.63.2: unboxed first (left), boxed second (right)
 const PIM_PX = 600; // longest side of a saved photo, in pixels (2.63: clearer — about 45 KB each)
 const pimPhotos = (pid) => stkL('stkphoto').filter((x) => !x.gone && x.prod === pid);
 function pimBrands(pid) { const p = crProd(pid) || {}; const L = [...(p.brands || [])]; pimPhotos(pid).forEach((x) => { if (x.brand && !L.includes(x.brand)) L.push(x.brand); }); return L; }
@@ -33,7 +33,7 @@ function pimHtml(pid, job) {
     ${ph ? `<img class="pim-img" src="${ph.img}" alt="${h(b)} — ${l.toLowerCase()}" data-act="pim-view" data-id="${ph.id}">` : `<div class="pim-empty">No photo yet</div>`}
     <div class="pim-btns"><button type="button" class="btn small" data-act="pim-up" data-b="${bi}" data-v="${v}">⬆️ ${ph ? 'Change' : 'Upload'}</button>${ph ? `<button type="button" class="btn small" data-act="pim-del" data-id="${ph.id}" aria-label="Remove this photo">🗑️</button>` : ''}${v === 'boxed' && !ph ? `<button type="button" class="btn small" data-act="pim-nobox" data-b="${bi}">🚫 No box</button>` : ''}</div></div>`; };
   return `<div class="f pim" ${job ? 'data-job="1"' : 'id="pim-box"'} data-pid="${h(pid)}">${job ? '' : '<label>📸 Photos</label>'}
-    ${job ? '' : `<div class="hint">A boxed and an unboxed photo of each brand (🚫 No box if it doesn't come in one).</div>
+    ${job ? '' : `<div class="hint">An unboxed and a boxed photo of each brand (🚫 No box if it doesn't come in one).</div>
     <div class="hint">They also help the scanner recognise this product when there's no barcode.</div>`}
     ${need ? `<div class="pim-need">${need} photo${need === 1 ? '' : 's'} still to add.</div>` : ''}
     ${B.map((b, bi) => `<div class="pim-brand"><div class="pim-bh"><b>${h(b)}</b><span style="flex:1"></span><button type="button" class="btn small" data-act="pim-bren" data-b="${bi}" aria-label="Rename this brand">✏️</button><button type="button" class="btn small" data-act="pim-bdel" data-b="${bi}" aria-label="Remove this brand">🗑️</button></div>
@@ -45,7 +45,7 @@ function pimHtml(pid, job) {
 const PIM = { pid: null };
 function pimRedraw(root) { if (!root || !root.isConnected) return; const pid = root.dataset.pid, job = !!root.dataset.job;
   if (job && pimNeed(pid) === 0) { const p = crProd(pid); if (typeof JOBS_CACHE !== 'undefined') JOBS_CACHE = null; toast(`✓ ${p ? p.name : 'That item'}: all its photos are in`); renderAll(); setTimeout(() => { const nx = document.querySelector('.pim[data-job]'); if (nx) nx.scrollIntoView({ block: 'center' }); }, 80); return; }
-  const t = document.createElement('div'); t.innerHTML = pimHtml(pid, job); root.replaceWith(t.firstElementChild); }
+  if (!job) PIM.dirty = true; const t = document.createElement('div'); t.innerHTML = pimHtml(pid, job); root.replaceWith(t.firstElementChild); }
 
 async function pimBrandName(title, val, note) {
   const ok = await askBox(title, `<div class="f"><label for="pim-bn">Brand name</label><input id="pim-bn" data-ask="n" value="${h(val || '')}" autocomplete="off"></div>${note ? `<div class="pim-red">${note}</div>` : ''}`, '✓ Save');
@@ -84,7 +84,7 @@ async function pimAct(a, d, root) {
     const ok = await askBox('Give this photo a brand', `<div style="text-align:center"><img src="${x.img}" alt="" class="pim-big"></div>
       <div class="f"><label for="pim-gb">Brand</label><select id="pim-gb" data-ask="b">${B.map((b, i) => `<option value="${i}">${h(b)}</option>`).join('')}</select></div>
       <div class="f"><label>It shows the product</label>${PIM_VIEWS.map(([v, ic, l], i) => `<label class="bk-radio"><input type="radio" name="pim-gv" data-ask="v" value="${v}" ${i ? '' : 'checked'}> ${ic} ${l}</label>`).join(' ')}</div>`, '✓ Save');
-    if (!ok) return; const bi = +(ASK_FORM.b || 0); const v = ASK_FORM.v || 'boxed'; const b = B[bi]; if (b == null) return;
+    if (!ok) return; const bi = +(ASK_FORM.b || 0); const v = ASK_FORM.v || 'unboxed'; const b = B[bi]; if (b == null) return;
     const old = pimPhoto(pid, b, v); if (old && !(await ask(`${h(b)} already has a ${pimViewName(v)} photo. Replace it with this one?`, 'Yes — replace it'))) return;
     x.brand = b; x.view = v; touch(x); if (old) { old.gone = true; touch(old); } stkSync(); redraw(); toast('✓ Saved'); return; }
 }
@@ -140,3 +140,17 @@ if (typeof SETUP !== 'undefined' && typeof U8_TRY !== 'undefined') [
   ['chk263-pimjob', 'Check: Jobs → Products missing photos', 'Jobs → Products missing photos: each medication, consumable and merchandise item without all its photos is listed, with its photo slots right there — ➕ Add a brand, ⬆️ Upload, 🚫 No box. When an item has all its photos it drops off the list. ➡️ Next goes to the next one.', 'pim:jobs'],
   ['chk263-pimset', 'Check: 📸 Product photos setting', 'Settings → Clinical records → 📸 Product photos: Medications, Consumables and Merchandise are ticked. Untick one (it asks first) — those items leave Jobs → Products missing photos. Tick it again to put them back.', 'pim:set'],
 ].forEach(([id, t, tryIt, go]) => { U8_TRY[id] = tryIt; U8_TO[id] = go; if (SETUP.some((x) => x.id === id)) return; SETUP.push({ id, t, steps: [tryIt, `<button type="button" class="btn small" data-act="u8-go" data-go="${go}">➡️ Take me there</button>`, 'If it does what you want, tick <b>✓ Done</b>. If not, tell Claude what\'s wrong.'] }); });
+
+/* ---------- 2.63.2 · Price list: 📷 in the top right corner of an item that needs photos and has none yet — it goes once a photo is added ---------- */
+const pimFlag = (p) => p && !p.gone && pimCats().includes(p.cat) && !pimPhotos(p.id).length;
+if (typeof crProdsHtml === 'function') crProdsHtml = (function (orig) { return function () { let html = orig.apply(this, arguments); let n = 0;
+  try { html = html.replace(/(<div class="kv[^"]*" data-pid="([^"]+)"[^>]*>)/g, (m, open, id) => { const p = crProd(id); if (!pimFlag(p)) return open; n++; return `${open}<span class="pim-flag" title="No photo yet" aria-label="No photo yet">📷</span>`; });
+    if (n) html = html.replace('<div class="card">', `<div class="hint pim-key">📷 = no photo yet (${n} here). It goes once a photo is added (✏️ → 📸 Photos).</div><div class="card">`); } catch (e) { console.warn(e); }
+  return html; }; })(crProdsHtml);
+(function () { const st = document.createElement('style'); st.textContent = '.cr .kv[data-pid]{position:relative}.cr .kv[data-pid] .pim-flag{position:absolute;top:4px;right:6px;font-size:16px;line-height:1;pointer-events:none}.cr .kv[data-pid]:has(.pim-flag)>.v{padding-right:28px !important;box-sizing:border-box}.pim-key{margin:4px 0}'; document.head.appendChild(st); })();
+if (window.EMOJI_ALL) { const w = 'Price list: no photo yet (top right of an item)'; const x = EMOJI_ALL.find((y) => y[0] === '📷'); if (!x) EMOJI_ALL.push(['📷', w]); else if (!String(x[1]).includes(w)) x[1] += ' · ' + w; }
+if (typeof SETUP !== 'undefined' && typeof U8_TRY !== 'undefined') [
+  ['chk2632-pimflag', 'Check: 📷 on price list items with no photo', 'Price list → Medications: items with no photo show a small 📷 in the top right corner, and a line above the list says how many. Open one with ✏️, add a photo under 📸 Photos and save — back in the list, its 📷 has gone. Services and other types that don\'t need photos (Settings → Clinical records → 📸 Product photos) never show it.', 'pim:prods'],
+].forEach(([id, t, tryIt, go]) => { U8_TRY[id] = tryIt; U8_TO[id] = go; if (SETUP.some((x) => x.id === id)) return; SETUP.push({ id, t, steps: [tryIt, `<button type="button" class="btn small" data-act="u8-go" data-go="${go}">➡️ Take me there</button>`, 'If it does what you want, tick <b>✓ Done</b>. If not, tell Claude what\'s wrong.'] }); });
+/* the list behind the item page shows the new 📷 state as soon as the page is closed, saved or not */
+if (typeof closeSheet === 'function') closeSheet = (function (orig) { return function () { const r = orig.apply(this, arguments); if (PIM.dirty) { PIM.dirty = false; setTimeout(() => { try { renderAll(); } catch (e) { console.warn(e); } }, 0); } return r; }; })(closeSheet);
