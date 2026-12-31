@@ -1,7 +1,7 @@
 /* Bovitech Super App — Emails: editable templates (Settings → Email templates), the email composer, and bulk emails.
    • Templates: subject, body with {fill-ins}, CC, compulsory fields (asked before sending), practice footer.
    • Composer: recipients from the business and its contacts (tick), extra addresses (offered to be saved on a contact),
-     attachments you can open to check, live preview, sends through the "mail" function (Resend for now).
+     attachments you can open to check, live preview, sends through the "mail" function (Microsoft 365, from the office mailbox).
    • Bulk: pick clients (all active / bulk lists / hand-picked), promotional emails get an unsubscribe line and skip unsubscribed clients.
    • Purchase orders, statements and share-farm invoices use their templates too. */
 
@@ -276,15 +276,15 @@ async function emlBulkSend() {
   const sel = emlBulkSel(); if (!sel.length) { toast('Tick who to send it to'); return false; } const promo = document.getElementById('ebk-promo').checked;
   const sub0 = document.getElementById('em-sub').value, body0 = document.getElementById('em-body').value; if (!sub0.trim()) { toast('Add a subject'); return false; }
   if (EML.atts.reduce((x, a) => x + (a.size || 0), 0) > EML_MAXMB * 1048576) { toast(`Attachments are over ${EML_MAXMB} MB — remove some`); return false; }
-  if (!(await ask(`Send this email to ${sel.length} client${sel.length === 1 ? '' : 's'}${promo ? ' (promotional, with an unsubscribe line)' : ''}? Each client gets their own email.${sel.length > 90 ? '\n\nNote: Resend\'s free plan allows 100 emails a day — some may not send today.' : ''}`, '📣 Send them'))) return false;
+  if (!(await ask(`Send this email to ${sel.length} client${sel.length === 1 ? '' : 's'}${promo ? ' (promotional, with an unsubscribe line)' : ''}? Each client gets their own email.${sel.length > 25 ? `\n\nThis takes about ${Math.ceil(sel.length / 25)} minutes (Microsoft 365 allows 30 emails a minute). Keep the app open until it says it's finished.` : ''}`, '📣 Send them'))) return false;
   const foot = emlFooter(); const atts = EML.atts; let n = 0; const fail = [];
   const sv = document.getElementById('sheet-save');
   for (const b of sel) { const to = emlBulkEmails(b); if (!to.length) continue; if (sv) sv.textContent = `Sending ${n + fail.length + 1} of ${sel.length}…`;
     const V = emlBase({ 'client name': b.name, 'first name': emlFirstName(b.id, to) }); const s = emlFill(sub0, V), bd = emlFill(body0, V);
     const extraH = promo ? `<p style="font-size:12px;color:#666;margin-top:14px">${emlEsc(EML_UNSUB_TXT)}</p>` : '';
     const r = await emlPost({ to, cc: [], subject: s.text.trim(), html: emlWrapHtml(bd.html, foot, extraH), text: bd.text + (promo ? '\n\n' + EML_UNSUB_TXT : '') + (foot ? '\n\n— ' + foot : ''), atts, unsub: promo });
-    if (r.ok) n++; else { fail.push(b.name); if (n === 0 && fail.length === 1 && /MAIL_FROM|not set/i.test(r.err || '')) { toast("The app can't send email yet (Admin jobs → Email from the app)"); return false; } }
-    await new Promise((res) => setTimeout(res, 600)); }
+    if (r.ok) n++; else { fail.push(b.name); if (n === 0 && fail.length === 1 && /MAIL_FROM|not set|sign-in failed/i.test(r.err || '')) { toast("The app can't send email yet (Admin jobs → Connect the app to Microsoft 365)"); return false; } }
+    await new Promise((res) => setTimeout(res, sel.length > 25 ? 2100 : 600)); }
   emlLog({ use: 'bulk', tpl: EML.tpl, to: sel.map((b) => b.name), n, subject: sub0.trim(), files: atts.map((a) => a.name), promo });
   setTimeout(() => { if (fail.length) askBox('Bulk email', `<p>📣 ${n} sent.</p><p><b>Didn't send (${fail.length}):</b><br>${fail.map(h).join('<br>')}</p>`, 'OK', true); else toast(`📣 Sent to ${n} client${n === 1 ? '' : 's'}`); renderAll(); }, 50);
   return true;

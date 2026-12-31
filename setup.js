@@ -158,15 +158,6 @@ const SETUP = [
     '<button class="btn primary" data-act="ezy-start">📥 Choose the ezyVet backup zip…</button>',
     'A summary opens (clients matched, new, maybe the same; herds; price list and bundles; appointments; history). Check it, then tap <b>📥 Import now</b> at the top of that summary. Leave the app open until it says finished — the history takes a few minutes. If it stops, run it again: nothing is doubled.',
     'Then work through <b>Jobs</b>: "ezyVet import: the same client?", "ezyVet notes: a warning, or just info?" and "No category" (new active clients).'] },
-  { id: 'mailfn', t: 'Email from the app (purchase orders to suppliers, from office@bovitech.com.au)', steps: [
-    'Sign in to <a href="https://resend.com/domains" target="_blank" rel="noopener">resend.com → Domains</a> (the account the backups already use) and tap <b>Add domain</b>: <b>bovitech.com.au</b>, region <b>Tokyo (ap-northeast-1)</b> — Resend has no Sydney option and Tokyo is the closest. Leave the other options as they are.',
-    'Resend shows a few DNS records (TXT and MX, mostly on <b>send</b> and <b>resend._domainkey</b>). Keep that page open.',
-    'In another tab sign in to <b>HostPapa → cPanel → Zone Editor</b>, tap <b>Manage</b> next to bovitech.com.au, and add each record exactly as Resend shows it (type, name, value, priority). <b>Don\'t change or delete the records already there</b> — your normal email keeps working.',
-    'Back in Resend tap <b>Verify DNS records</b>. It can take from a few minutes to a few hours to say <b>Verified</b>.',
-    `In Supabase → <a href="${SETUP_SUPA}/functions/secrets" target="_blank" rel="noopener">Edge Functions → Secrets</a>, <b>+ Add secret</b>: name <b>MAIL_FROM</b>, value <b>Bovitech Veterinary Services &lt;office@bovitech.com.au&gt;</b>.`,
-    `In Supabase → <a href="${SETUP_SUPA}/functions" target="_blank" rel="noopener">Edge Functions</a> → <b>Deploy a new function</b> → <b>Via Editor</b>, name it <b>mail</b>, tap ${setupCopy('mail', 'Copy the mail code')}, paste it over everything in the code box and <b>Deploy</b>. (Leave "Verify JWT" ON.)`,
-    'Try it: Inventory → Stock → Orders → make an order to yourself and send it.',
-    'Tick <b>✓ Done</b>.'] },
   { id: 'ezyfinal', t: 'Final ezyVet import — just before closing ezyVet', after: 'ezyimport2', steps: [
     'Do this last, when you are ready to stop using ezyVet. Ask ezyVet for a fresh full export (the same backup zip as before).',
     'On the office computer, signed in as an admin: <button class="btn primary" data-act="ezy-start">📥 Choose the new ezyVet backup zip…</button>',

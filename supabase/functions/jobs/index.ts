@@ -1,10 +1,12 @@
 // Bovitech Practice — "jobs" function: nightly backup and security alert emails.
 // Called only by the database (nightly at 2 am Perth, and when something is added to the security log).
 //   • Backup: the whole database, compressed, saved in this Supabase project's private "backups" storage (last 30 kept)
-//     and emailed to the office as an attachment (an off-site copy you can restore from anywhere).
+//     and in the office mailbox's business OneDrive (an off-site copy you can restore from anywhere; last 30 kept there too).
 //   • Alerts: an email to the office for new-device sign-ins, wipes, staff changes and failed backups.
-// Settings (Edge Functions → Secrets):  RESEND_API_KEY  (from resend.com — sign up with the office email address)
-// Optional: ALERT_TO (default office@bovitech.com.au), MAIL_FROM (default Bovitech Practice <onboarding@resend.dev>),
+// Settings (Edge Functions → Secrets) — see the admin job "Connect the app to Microsoft 365":
+//   MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET (from the Microsoft app registration), MS_MAILBOX (the office email address)
+//   Until all four are there, it keeps emailing through Resend (RESEND_API_KEY, MAIL_FROM) with the backup attached, and nothing goes to OneDrive.
+// Optional: ALERT_TO (default: the office), ONEDRIVE_FOLDER (default Bovitech Super App),
 //           BACKUP_EMAIL = daily | weekly | off (default daily), KEEP_DAYS (default 30)
 //   • SMS: booking made / reminder 5 days before at 8:30am / new time suggested / hand-written texts, sent from the
 //     office phone through the "SMS Gateway for Android" app (cloud mode); replies and delivery reports come back here.
@@ -18,6 +20,10 @@ const ALERT_TO = Deno.env.get("ALERT_TO") ?? "office@bovitech.com.au";
 const FROM = Deno.env.get("MAIL_FROM") ?? "Bovitech Practice <onboarding@resend.dev>";
 const BACKUP_EMAIL = (Deno.env.get("BACKUP_EMAIL") ?? "daily").toLowerCase();
 const KEEP = Number(Deno.env.get("KEEP_DAYS") ?? "30");
+const env = (k: string) => (Deno.env.get(k) ?? "").trim();
+const TENANT = env("MS_TENANT_ID"), CLIENT = env("MS_CLIENT_ID"), SECRET = env("MS_CLIENT_SECRET"), MAILBOX = env("MS_MAILBOX");
+const USE_MS = !!(TENANT && CLIENT && SECRET && MAILBOX);
+const OD_ROOT = env("ONEDRIVE_FOLDER") || "Bovitech Super App", OD_BACKUPS = OD_ROOT + "/Backups";
 const BUCKET = "backups";
 const PREFIX = "bovitech-practice-backup-";
 const SMS_USER = Deno.env.get("SMSGATE_USER") ?? "";
@@ -35,8 +41,33 @@ const logEvent = (kind: string, detail: Record<string, unknown>) =>
   sb("/rest/v1/security_events", { method: "POST", body: JSON.stringify({ kind, detail }), headers: { Prefer: "return=minimal" } });
 
 function b64(bytes: Uint8Array) { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); }
+/* ---------- Microsoft 365 (Microsoft Graph): the office mailbox and its business OneDrive ---------- */
+let tok: { t: string; exp: number } | null = null;
+async function graph(path: string, init: RequestInit = {}, type = "application/json") {
+  if (!tok || tok.exp < Date.now() + 60000) {
+    const r = await fetch(`https://login.microsoftonline.com/${encodeURIComponent(TENANT)}/oauth2/v2.0/token`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ client_id: CLIENT, client_secret: SECRET, scope: "https://graph.microsoft.com/.default", grant_type: "client_credentials" }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error("Microsoft 365 sign-in failed: " + String(j.error_description ?? r.status).split(/\r?\n/)[0].slice(0, 250));
+    tok = { t: j.access_token, exp: Date.now() + Number(j.expires_in ?? 3000) * 1000 };
+  }
+  const r = await fetch("https://graph.microsoft.com/v1.0/users/" + encodeURIComponent(MAILBOX) + path, { ...init, headers: { Authorization: "Bearer " + tok.t, "Content-Type": type } });
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(`Microsoft 365: ${r.status} ${j?.error?.code ?? ""} ${String(j?.error?.message ?? "").slice(0, 200)}`.trim()); }
+  return r;
+}
+const odPath = (p: string) => "/drive/root:/" + p.split("/").map(encodeURIComponent).join("/");
+const odSave = (path: string, bytes: Uint8Array, type: string) => graph(odPath(path) + ":/content", { method: "PUT", body: bytes as unknown as BodyInit }, type); // makes the folders if they aren't there (up to 250 MB)
+async function odTidy() { // keep the newest KEEP backups; older ones go to the OneDrive recycle bin. Only touches backup files.
+  const L = (await (await graph(odPath(OD_BACKUPS) + ":/children?$select=id,name&$top=999")).json()).value ?? [];
+  for (const f of L.filter((x: any) => String(x.name).startsWith(PREFIX)).sort((a: any, b: any) => (a.name < b.name ? 1 : -1)).slice(KEEP)) await graph("/drive/items/" + encodeURIComponent(f.id), { method: "DELETE" });
+}
+
 async function sendMail(subject: string, text: string, attachment?: { filename: string; bytes: Uint8Array }) {
-  if (!RESEND) throw new Error("RESEND_API_KEY is missing (Edge Functions → Secrets)");
+  if (USE_MS) { // from the office mailbox to the office; not kept in Sent Items (it's already in the inbox)
+    await graph("/sendMail", { method: "POST", body: JSON.stringify({ message: { subject, body: { contentType: "Text", content: text }, toRecipients: [{ emailAddress: { address: ALERT_TO } }] }, saveToSentItems: false }) });
+    return;
+  }
+  if (!RESEND) throw new Error("Email is not set up (Admin jobs → Connect the app to Microsoft 365)");
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST", headers: { Authorization: "Bearer " + RESEND, "Content-Type": "application/json" },
     body: JSON.stringify({ from: FROM, to: [ALERT_TO], subject, text, ...(attachment ? { attachments: [{ filename: attachment.filename, content: b64(attachment.bytes) }] } : {}) }),
@@ -77,16 +108,21 @@ async function backup() {
   const list = await (await sb(`/storage/v1/object/list/${BUCKET}`, { method: "POST", body: JSON.stringify({ prefix: "", limit: 1000, sortBy: { column: "name", order: "desc" } }) })).json();
   const old = (list ?? []).map((f: any) => f.name).filter((n: string) => n.startsWith(PREFIX)).sort().reverse().slice(KEEP);
   if (old.length) await sb(`/storage/v1/object/${BUCKET}`, { method: "DELETE", body: JSON.stringify({ prefixes: old }) });
-  // 2) email a copy (off-site)
+  // 2) the off-site copy: the office's business OneDrive (or, until that's connected, attached to the email)
+  if (USE_MS) {
+    try { await odSave(`${OD_BACKUPS}/${name}`, gz, "application/gzip"); }
+    catch (e) { throw new Error("The backup is saved in Supabase, but the OneDrive copy failed: " + (e as Error).message); }
+    await odTidy().catch((e) => console.error("OneDrive tidy-up", e)); // the backup itself is safe
+  }
   const counts = { contacts: out.contacts.length, businesses: out.businesses.length, farms: out.farms.length, bookings: (out.bookings ?? []).length };
   const weekly = BACKUP_EMAIL === "weekly", send = BACKUP_EMAIL === "daily" || (weekly && new Date().toLocaleDateString("en-AU", { timeZone: "Australia/Perth", weekday: "long" }) === "Sunday");
   if (send) await sendMail(`Bovitech Practice backup ${day}`, [
-    `Last night's backup of the Bovitech Practice app is attached (${Math.round(gz.length / 1024)} KB): ${counts.contacts} contacts, ${counts.businesses} businesses, ${counts.farms} farms, ${counts.bookings} bookings.`,
+    `Last night's backup of the Bovitech Practice app is ${USE_MS ? `in the office OneDrive → ${OD_BACKUPS.replace("/", " → ")} → ${name}` : "attached"} (${Math.round(gz.length / 1024)} KB): ${counts.contacts} contacts, ${counts.businesses} businesses, ${counts.farms} farms, ${counts.bookings} bookings.`,
     "", "To restore it: open the app as the admin → Settings → Backup → Restore backup, and choose this file (no need to unzip it).",
     "The last " + KEEP + " backups are also kept in Supabase → Storage → backups.",
   ].join("\n"), { filename: name, bytes: gz });
-  await logEvent("backup_ok", { file: name, size: gz.length, emailed: send, ...counts });
-  return { ok: true, file: name, size: gz.length, emailed: send, ...counts };
+  await logEvent("backup_ok", { file: name, size: gz.length, emailed: send, onedrive: USE_MS, ...counts });
+  return { ok: true, file: name, size: gz.length, emailed: send, onedrive: USE_MS, ...counts };
 }
 
 /* ---------- alert email for something in the security log ---------- */
@@ -199,7 +235,7 @@ async function smsRun() {
     if (left <= 0 || left > 48 * 3600e3 || keys.has("ring:" + b.id + ":" + b.date)) continue;
     const c = contacts.find((x) => x.id === b.cid); const bz = businesses.find((x) => x.id === b.bid); const who = bz ? bz.name : c ? [c.first, c.last].filter(Boolean).join(" ") : "a client";
     const row = await claim({ kind: "notice", key: "ring:" + b.id + ":" + b.date, booking_id: b.id, contact_id: c ? c.id : null, business_id: b.bid || null, phone: c ? ((c.mobiles || [])[0] || {}).value || null : null, body: `Not confirmed yet: ${who} — ${nice(b.date, { weekday: "long", day: "numeric", month: "short" })} ${niceTime(b.start)}. Please ring them.`, status: "sent" });
-    if (row && RESEND) await sendMail(`Not confirmed yet: ${who} — ${nice(b.date, { weekday: "short", day: "numeric", month: "short" })} ${niceTime(b.start)}`, row.body + (c && (c.mobiles || [])[0] ? `\nMobile: ${c.mobiles[0].value}` : "") + "\n\nIt's also in the app: Scheduling → Jobs → Not confirmed — ring them.").catch((e) => errors.push(String(e)));
+    if (row && (USE_MS || RESEND)) await sendMail(`Not confirmed yet: ${who} — ${nice(b.date, { weekday: "short", day: "numeric", month: "short" })} ${niceTime(b.start)}`, row.body + (c && (c.mobiles || [])[0] ? `\nMobile: ${c.mobiles[0].value}` : "") + "\n\nIt's also in the app: Scheduling → Jobs → Not confirmed — ring them.").catch((e) => errors.push(String(e)));
   }
   // each person's day sheet at 8am, and again if their day changes
   { const sc = (await recs("bkcfg")).find((c) => c.id === "sheets" && !c.gone) || {}; const [th, tm] = String(sc.time || "08:00").split(":").map(Number); if (sc.on && hm >= th * 60 + (tm || 0)) await daySheets(today, keys, send, errors); }
@@ -260,7 +296,10 @@ Deno.serve(async (req) => {
       catch (e) { await logEvent("backup_failed", { error: String((e as Error).message).slice(0, 300) }).catch(() => {}); throw e; }
     }
     if (task === "alert") return json(await alert(Number(id)));
-    if (task === "test") { await sendMail("Bovitech Practice: test email", "Email alerts from the Bovitech Practice app are working."); return json({ ok: true }); }
+    if (task === "test") { // an email, saying whether a small test file could be saved in the office OneDrive
+      let od = "OneDrive isn't connected yet (this email came through Resend).";
+      if (USE_MS) { try { await odSave(`${OD_ROOT}/Connection test.txt`, new TextEncoder().encode("The Bovitech Super App can save files here. Tested " + perth(Date.now()) + " (Perth time). You can delete this file."), "text/plain"); od = `OneDrive is working: "Connection test.txt" is in the office OneDrive → ${OD_ROOT}.`; } catch (e) { od = "OneDrive is NOT working: " + (e as Error).message; } }
+      await sendMail("Bovitech Practice: test email", (USE_MS ? "Email through Microsoft 365 is working." : "Email alerts from the Bovitech Practice app are working.") + "\n\n" + od); return json({ ok: true, via: USE_MS ? "microsoft" : "resend", onedrive: od }); }
     return json({ error: "Unknown task" }, 400);
   } catch (e) {
     console.error(e);

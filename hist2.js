@@ -20,10 +20,10 @@ ptDetail = (function (orig) { return function (p) { const html = orig.apply(this
 window.ptApptsCard = ptApptsCard;
 
 /* admin job: put the old ezyVet / VetlinkPRO files in SharePoint so they preview */
-if (typeof SETUP !== 'undefined' && !SETUP.some((x) => x.id === 'ezyfiles')) SETUP.push({ id: 'ezyfiles', t: 'Put the old ezyVet files in SharePoint (photos and PDFs preview in the history)', after: 'm365', auto: () => !!(D.settings || {}).ezyFilesBase, steps: [
-  'This needs Microsoft 365 Business (the admin job "Move to Microsoft 365 Business" first) — a personal OneDrive can\'t give each file its own fixed address, SharePoint can.',
+if (typeof SETUP !== 'undefined' && !SETUP.some((x) => x.id === 'ezyfiles')) SETUP.push({ id: 'ezyfiles', t: 'Put the old ezyVet files in office@\'s business OneDrive', after: 'm365', auto: () => !!(D.settings || {}).ezyFilesBase, steps: [
+  '<b>Ask Claude before you start this one.</b> Files put here can only be opened by someone signed in to Microsoft as office@ — staff with email-only accounts can\'t open them. Claude can have the app fetch the files instead, so everyone can see them.',
   'On a computer, unzip the ezyVet attachments zip (about 15 GB — 14,687 files). Keep the folders as they are (<code>converted/bvs/HSTPDF</code>, <code>CLNMAIL</code>, <code>HSTIMAGE</code> and the loose files).',
-  'In SharePoint, open the Bovitech site → <b>Documents</b> → <b>+ New → Folder</b>, name it <b>ezyVet files</b>.',
+  'Sign in to OneDrive in a browser as office@ → <b>My files</b> → the <b>Bovitech Super App</b> folder → <b>+ New → Folder</b>, name it <b>ezyVet files</b>.',
   'Open the new folder and drag everything from the unzipped folder into it (or use <b>Upload → Folder</b>). It can take a few hours — leave the computer on.',
   'When it\'s finished, open the <b>ezyVet files</b> folder in the browser and copy the address from the address bar. Remove anything after the folder name (for example <code>?id=…</code> or <code>/Forms/AllItems.aspx</code>), so it ends with <code>/ezyVet files</code>.',
   'Paste it in Settings → Clinical records → ezyVet files folder and tap Save. Open a business with old files and check a photo and a PDF show.',
