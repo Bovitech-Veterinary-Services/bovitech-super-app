@@ -78,7 +78,7 @@ if (typeof SETUP !== 'undefined' && typeof U8_TRY !== 'undefined') [
 ].forEach(([id, t, tryIt, go]) => { U8_TRY[id] = tryIt; U8_TO[id] = go; if (SETUP.some((x) => x.id === id)) return; SETUP.push({ id, t, steps: [tryIt, `<button type="button" class="btn small" data-act="u8-go" data-go="${go}">➡️ Take me there</button>`, 'If it does what you want, tick <b>✓ Done</b>. If not, tell Claude what\'s wrong.'] }); });
 
 /* ================= 9. 🚀 Go-live jobs on their own tab of the Jobs page ================= */
-function u19GoLive(j) { if (!j || j.type !== 'setup' || typeof SETUP === 'undefined') return false; const x = SETUP.find((y) => y.id === j.id); if (!x) return false; const t = [x.t, ...(x.steps || [])].join(' ').replace(/<[^>]+>/g, ' ');
+function u19GoLive(j) { if (!j || j.type !== 'setup' || typeof SETUP === 'undefined') return false; const x = SETUP.find((y) => y.id === j.id); if (!x || x.notGl) return false; const t = [x.t, ...(x.steps || [])].join(' ').replace(/<[^>]+>/g, ' ');
   return /go.?live|🚀/i.test(x.t) || /\bbefore go.?live\b|\buntil go.?live\b|\bat go.?live\b|\bgo.?live day\b/i.test(t); }
 const u19GlOn = () => !(D.settings || {}).u19glGone;
 const u19GlLive = () => { try { return !!(D.settings && +D.settings.liveAt && +D.settings.liveAt <= Date.now() && (typeof u8Live !== 'function' || u8Live())); } catch (e) { return false; } };

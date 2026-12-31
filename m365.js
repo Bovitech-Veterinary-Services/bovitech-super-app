@@ -7,7 +7,8 @@ if (typeof SETUP !== 'undefined' && !SETUP.some((x) => x.id === 'm365app')) {
   const secrets = `<a href="${SETUP_SUPA}/functions/secrets" target="_blank" rel="noopener">Supabase → Edge Functions → Secrets</a>`;
   const entra = '<a href="https://entra.microsoft.com" target="_blank" rel="noopener">entra.microsoft.com</a>';
   const sql = `<a href="${SETUP_SUPA}/sql/new" target="_blank" rel="noopener">Supabase → SQL Editor → New query</a>`;
-  SETUP.push({ id: 'm365app', t: 'Connect the app to Microsoft 365 (emails from office@, backups in its OneDrive)', steps: [
+  const J = []; // these go at the top of Settings → Admin jobs (notGl: never moved to Jobs → 🚀 Go-live, whatever the steps mention)
+  J.push({ id: 'm365app', notGl: true, t: 'Connect the app to Microsoft 365 (emails from office@, backups in its OneDrive)', steps: [
     '<b>What this does:</b> gives the app its own key to your Microsoft 365, so it can send email as office@ and save backups in office@\'s business OneDrive. Until it\'s finished the app keeps using Resend, so nothing stops working. Do it on a computer.',
     `<b>Register the app.</b> Open ${entra} (Microsoft's page for logins and apps) and sign in as office@, your Microsoft 365 admin. On the left click <b>Entra ID</b> → <b>App registrations</b> → <b>+ New registration</b>.<br>Name: <b>Bovitech Super App</b>.<br>Supported account types: the <b>single organisation</b> choice (this directory only).<br>Redirect URI: leave it empty.<br>Click <b>Register</b>.`,
     `<b>Copy the two IDs.</b> The page that opens shows them. Open ${secrets} in another tab and add:<br>Name <b>MS_CLIENT_ID</b> ${cp('MS_CLIENT_ID')} — value: the <b>Application (client) ID</b>.<br>Name <b>MS_TENANT_ID</b> ${cp('MS_TENANT_ID')} — value: the <b>Directory (tenant) ID</b>.<br>Click <b>Save</b>.`,
@@ -24,7 +25,7 @@ if (typeof SETUP !== 'undefined' && !SETUP.some((x) => x.id === 'm365app')) {
     '<b>Test a client email:</b> Settings → Scheduling → 📵 Texts and emails before go-live → <b>🧪 Test</b>, then email any client from their page. It should arrive at office@ marked TEST, and be in office@\'s <b>Sent Items</b> in Outlook. Then put it back to <b>🔴 Off</b>.',
     'If a test doesn\'t arrive: Supabase → Edge Functions → jobs (or mail) → <b>Logs</b> shows the reason. Copy that message to Claude.',
     'Tick <b>✓ Done</b>.'] });
-  SETUP.push({ id: 'm365lock', t: 'Lock the app to the office mailbox (also allows attachments over 2.5 MB)', after: 'm365app', steps: [
+  J.push({ id: 'm365lock', notGl: true, t: 'Lock the app to the office mailbox (also allows attachments over 2.5 MB)', after: 'm365app', steps: [
     '<b>Why:</b> after the last job, the app\'s key could send as any staff address. This limits its email to office@ only. It also lets the app send bigger attachments, up to 15 MB in total.',
     'On a Windows laptop, press the Windows key, type <b>PowerShell</b> and open <b>Windows PowerShell</b> (a window for typing commands). For each command below: copy it, right-click in the window to paste, press Enter, and wait for it to finish. Where a command has words in CAPITALS, replace them with yours before pressing Enter.',
     `Install Microsoft's email tools (answer <b>Y</b> if it asks), allow them in this window, then sign in as office@:${cmd('Install-Module ExchangeOnlineManagement -Scope CurrentUser')}${cmd('Set-ExecutionPolicy -Scope Process RemoteSigned -Force')}${cmd('Connect-ExchangeOnline')}`,
@@ -36,11 +37,12 @@ if (typeof SETUP !== 'undefined' && !SETUP.some((x) => x.id === 'm365app')) {
     'Now take away the wide permission: in entra.microsoft.com → <b>App registrations</b> → Bovitech Super App → <b>API permissions</b> → the <b>⋯</b> beside <b>Mail.Send</b> → <b>Revoke admin consent</b>, then <b>⋯ → Remove permission</b>. Leave Files.ReadWrite.All there.',
     'Wait 2 hours (Microsoft can take that long to catch up). Then in 🧪 Test mode send an email with a file of about 5 MB attached. It should arrive at office@.',
     'Tick <b>✓ Done</b>.'] });
-  SETUP.push({ id: 'resendclose', t: 'Close Resend (after a week of Microsoft 365 emails working)', after: 'm365app', steps: [
+  J.push({ id: 'resendclose', notGl: true, t: 'Close Resend (after a week of Microsoft 365 emails working)', after: 'm365app', steps: [
     'Check that the nightly backup email has come from office@ every day for a week, and that the files are in OneDrive → Bovitech Super App → Backups.',
     `In ${secrets}, delete <b>RESEND_API_KEY</b>, <b>MAIL_FROM</b> and <b>RESEND_WEBHOOK_SECRET</b> (if it's there). Leave the MS_ ones. Then send a test email from the app.`,
     'In HostPapa → cPanel → <b>Zone Editor</b> → your domain → <b>Manage</b>, delete only the Resend records: the ones whose names start with <b>send.</b> and <b>resend._domainkey.</b><br>If the SPF record (the TXT starting <b>v=spf1</b>) contains <b>include:amazonses.com</b>, edit it to take out just those words.<br>Don\'t touch anything else — the Microsoft records are what make your email work.',
     'Sign in to <a href="https://resend.com" target="_blank" rel="noopener">resend.com</a>, remove the domain and the API key, then close the account in its settings.',
     'Take Resend out of the logins protocol. In its place put the app\'s Microsoft 365 connection: entra.microsoft.com → App registrations → Bovitech Super App, and the date its key expires.',
     'Tick <b>✓ Done</b>.'] });
+  SETUP.unshift(...J);
 }
