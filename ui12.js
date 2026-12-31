@@ -13,13 +13,13 @@ const u12Mine = () => String(typeof APP_VERSION !== 'undefined' ? APP_VERSION : 
 const u12Cmp = (a, b) => { const x = String(a || '').split('.').map(Number), y = String(b || '').split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; };
 
 /* ---------- keep the page you're on across a reload ---------- */
-function u12SaveView(reason) { try { if (!window.APP_READY) return; const g = (o, k) => (o && o[k] != null ? o[k] : null);
+function u12SaveView(reason) { try { if (!window.APP_READY || !U12.booted) return; /* not until the page has been put back, or the opening page would be remembered instead */ const g = (o, k) => (o && o[k] != null ? o[k] : null);
   const v = { at: Date.now(), reason: reason || '', tab: S.tab, sel: S.sel || null, setSub: S.setSub || null, lastCTab: S.lastCTab || null,
     bk: typeof BK !== 'undefined' ? { page: BK.page, date: BK.date, view: BK.view } : null, cr: typeof CR !== 'undefined' ? { page: CR.page, id: g(CR, 'id') } : null,
     tx: typeof TX !== 'undefined' ? { page: TX.page, open: TX.open } : null, u11: typeof U11 !== 'undefined' ? { page: U11.page, rep: U11.rep } : null,
     pt: typeof PT !== 'undefined' ? { sel: PT.sel || null } : null, y: window.scrollY, ls: ($('#list') || {}).scrollTop || 0, ds: ($('#detail') || {}).scrollTop || 0, detail: document.body.classList.contains('show-detail') };
-  sessionStorage.setItem('bvp-view', JSON.stringify(v)); } catch (e) { } }
-function u12ReadView() { try { const v = JSON.parse(sessionStorage.getItem('bvp-view') || 'null'); return v && Date.now() - v.at < 30 * 60 * 1000 ? v : null; } catch (e) { return null; } }
+  if (reason === 'update') localStorage.setItem('bvp-view-upd', JSON.stringify(v)); sessionStorage.setItem('bvp-view', JSON.stringify(v)); } catch (e) { } }
+function u12ReadView() { const v = viewSaved(); try { localStorage.removeItem('bvp-view-upd'); } catch (e) { } return v; }
 function u12RestoreView(v) { try {
   if (v.sel) { const ok = v.sel.kind === 'business' ? IDX.biz.get(v.sel.id) : D.contacts.find((c) => c.id === v.sel.id); if (!ok) v.sel = null; }
   S.tab = v.tab || S.tab; S.sel = v.sel; if (v.setSub) S.setSub = v.setSub; if (v.lastCTab) S.lastCTab = v.lastCTab;
@@ -67,7 +67,7 @@ if (typeof renderSettings === 'function') renderSettings = (function (orig) { re
 
 /* first opening: the page you were on (after a reload), else this device's start page */
 (function u12Boot() { if (!window.APP_READY) { setTimeout(u12Boot, 40); return; }
-  const v = u12ReadView(); if (v && !U12_HAD_OPEN) { u12RestoreView(v); return; }
+  const v = u12ReadView(); U12.booted = true; if (v && !U12_HAD_OPEN) { u12RestoreView(v); return; }
   if (!U12_HAD_OPEN && PREF.tab && String(PREF.tab).includes(':')) u12Go(PREF.tab); })();
 
 /* ---------- ⟳ updates without surprise reloads ---------- */
@@ -82,15 +82,16 @@ function u12Watch(reg) { if (!reg || reg.u12w) return; reg.u12w = true;
 (async function u12SwInit() { if (window.SEED || !('serviceWorker' in navigator) || !location.protocol.startsWith('http')) return; if (!window.APP_READY) { setTimeout(u12SwInit, 300); return; }
   const reg = await u12Reg(); if (reg) u12Watch(reg); setInterval(async () => { const r = await u12Reg(); if (r) { u12Watch(r); try { await r.update(); } catch (e) { } } }, 30 * 60 * 1000); })();
 function u12WaitInstalled(reg, ms) { return new Promise((res) => { const end = Date.now() + ms; const tick = () => { if (reg.waiting) return res(reg.waiting); if (Date.now() > end) return res(null); setTimeout(tick, 500); }; tick(); }); }
-function u12Activate(reg) { u12SaveView('update'); window.BVP_WANT_RELOAD = true; toast('Updating…', 'info'); try { reg.waiting.postMessage('skip'); } catch (e) { } setTimeout(() => location.reload(), 4000); }
+function u12Cover(on) { let c = document.getElementById('u12cover'); if (!on) { if (c) c.remove(); return; } if (!c) { c = document.createElement('div'); c.id = 'u12cover'; c.setAttribute('role', 'status'); c.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.88);color:#141414;font-size:20px;font-weight:700;text-align:center;padding:20px'; document.body.appendChild(c); } c.textContent = on; }
+function u12Activate(reg) { u12SaveView('update'); window.BVP_WANT_RELOAD = true; u12Cover('⟳ Updating…'); setTimeout(() => u12Cover(false), 12000); /* only if the reload was cancelled (unsaved changes) */ try { reg.waiting.postMessage('skip'); } catch (e) { } setTimeout(() => location.reload(), 4000); }
 const u12Hard = typeof refreshApp === 'function' ? refreshApp : null;
 refreshApp = async function () {
   if (window.SEED || !('serviceWorker' in navigator) || !location.protocol.startsWith('http')) return u12Hard && u12Hard();
   const reg = await u12Reg(); if (!reg) return u12Hard && u12Hard();
   u12Watch(reg); if (reg.waiting) return u12Activate(reg);
   if (typeof OFFMODE !== 'undefined' && OFFMODE.real && !OFFMODE.real()) { toast("You're offline — can't check for a newer version right now"); return; }
-  toast('Checking for a new version…', 'info'); try { await reg.update(); } catch (e) { }
-  const w = await u12WaitInstalled(reg, 20000); if (w) return u12Activate(reg);
+  u12Cover('⟳ Checking for a new version…'); let w = null; try { try { await Promise.race([reg.update(), new Promise((r) => setTimeout(r, 10000))]); } catch (e) { }
+    if (reg.installing) u12Cover('⟳ Getting the new version…'); w = await u12WaitInstalled(reg, reg.installing ? 30000 : 2000); if (w) return u12Activate(reg); } finally { if (!w) u12Cover(false); }
   let latest = ''; try { latest = (await (await fetch('version.json?t=' + Date.now(), { cache: 'no-store' })).json()).version || ''; } catch (e) { }
   if (!latest || u12Cmp(latest, u12Mine()) <= 0) { toast(`✓ You're on the latest version (v${u12Mine()})`, 'info'); return; }
   toast(`Version ${latest} is still reaching the server — it can take a few minutes after a release. Keep working: ⟳ lights up when it's ready.`, 'warn');
