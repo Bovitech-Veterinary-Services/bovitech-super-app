@@ -123,7 +123,7 @@ async function sbFetch(path, opt = {}, retried) {
   catch (e) { throw sbErr("Can't reach the practice database — check the internet connection.", { offline: true }); }
   if (r.status === 401 && !retried) { await SBAuth.token(true); return sbFetch(path, opt, true); }
   if (!r.ok) {
-    const js = await r.json().catch(() => ({})); const msg = js.message || js.hint || ('Database error ' + r.status);
+    const js = await r.json().catch(() => ({})); const msg = js.message || js.hint || (typeof js.error === 'string' && js.error) || ('Database error ' + r.status);
     if (/DEVICE_NOT_TRUSTED/.test(msg)) throw sbErr('This device needs to be checked again — please sign in.', { status: r.status, device: true, signin: true });
     if (/CODE_NEEDED/.test(msg)) throw sbErr('Please enter a new code from your authenticator app.', { status: r.status, codeNeeded: true });
     throw sbErr(/not signed in as active staff/i.test(msg) ? "You're not on the active staff list any more — ask the office." : msg, { status: r.status, notStaff: /active staff/i.test(msg), signin: /active staff/i.test(msg) });

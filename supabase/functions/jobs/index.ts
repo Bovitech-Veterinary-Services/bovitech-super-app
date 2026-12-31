@@ -18,8 +18,8 @@ const SB_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SERVIC
 const RESEND = Deno.env.get("RESEND_API_KEY") ?? "";
 const ALERT_TO = Deno.env.get("ALERT_TO") ?? "office@bovitech.com.au";
 const FROM = Deno.env.get("MAIL_FROM") ?? "Bovitech Practice <onboarding@resend.dev>";
-const BACKUP_EMAIL = (Deno.env.get("BACKUP_EMAIL") ?? "daily").toLowerCase();
-const KEEP = Number(Deno.env.get("KEEP_DAYS") ?? "30");
+let BACKUP_EMAIL = (Deno.env.get("BACKUP_EMAIL") ?? "daily").toLowerCase();
+let KEEP = Number(Deno.env.get("KEEP_DAYS") ?? "30");
 const env = (k: string) => (Deno.env.get(k) ?? "").trim();
 const TENANT = env("MS_TENANT_ID"), CLIENT = env("MS_CLIENT_ID"), SECRET = env("MS_CLIENT_SECRET"), MAILBOX = env("MS_MAILBOX");
 const USE_MS = !!(TENANT && CLIENT && SECRET && MAILBOX);
@@ -78,10 +78,10 @@ const perth = (t: string | number | Date) => new Date(t).toLocaleString("en-AU",
 async function gzip(bytes: Uint8Array) { return new Uint8Array(await new Response(new Blob([bytes as unknown as ArrayBuffer]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer()); }
 
 /* ---------- the Microsoft key (MS_CLIENT_SECRET) expires: email the office in time. The date is saved in the app (Settings → Admin jobs). ---------- */
-async function keyReminder(exp?: string) {
+async function keyReminder(exp?: string, first = 60) {
   if (!USE_MS || !/^\d{4}-\d\d-\d\d$/.test(exp ?? "")) return;
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Australia/Perth" });
-  const left = Math.round((Date.parse(exp!) - Date.parse(today)) / 864e5); if (![60, 30, 14, 7, 3, 2, 1, 0].includes(left)) return;
+  const left = Math.round((Date.parse(exp!) - Date.parse(today)) / 864e5); if (![first, 30, 14, 7, 3, 2, 1, 0].includes(left)) return;
   const day = new Date(exp + "T12:00:00Z").toLocaleDateString("en-AU", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" });
   const when = left === 0 ? "today" : left === 1 ? "tomorrow" : `in ${left} days`;
   await sendMail(`🔑 Super App: the Microsoft key expires ${when} (${day})`, [
@@ -106,6 +106,8 @@ async function backup() {
     }
     if (rows.length < 1000) break; from += 1000;
   }
+  // Settings → General → OneDrive and backups (a safe minimum is always kept)
+  const cfg = out.settings?.odcfg ?? {}; if ([14, 30, 60, 90, 180].includes(cfg.keep)) KEEP = cfg.keep; if (["daily", "weekly", "off"].includes(cfg.mail)) BACKUP_EMAIL = cfg.mail;
   out.staff = await (await sb("/rest/v1/staff?select=email,full_name,preferred_name,initials,role,can_reports,can_invoices,can_manage_staff,active")).json();
   const raw = new TextEncoder().encode(JSON.stringify(out));
   const gz = await gzip(raw);
@@ -123,7 +125,7 @@ async function backup() {
   const list = await (await sb(`/storage/v1/object/list/${BUCKET}`, { method: "POST", body: JSON.stringify({ prefix: "", limit: 1000, sortBy: { column: "name", order: "desc" } }) })).json();
   const old = (list ?? []).map((f: any) => f.name).filter((n: string) => n.startsWith(PREFIX)).sort().reverse().slice(KEEP);
   if (old.length) await sb(`/storage/v1/object/${BUCKET}`, { method: "DELETE", body: JSON.stringify({ prefixes: old }) });
-  await keyReminder(out.settings?.msKey?.exp).catch((e) => console.error("key reminder", e));
+  await keyReminder(out.settings?.msKey?.exp, [90, 60, 45, 30].includes(cfg.first) ? cfg.first : 60).catch((e) => console.error("key reminder", e));
   // 2) the off-site copy: the office's business OneDrive (or, until that's connected, attached to the email)
   if (USE_MS) {
     try { await odSave(`${OD_BACKUPS}/${name}`, gz, "application/gzip"); }

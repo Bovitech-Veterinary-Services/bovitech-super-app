@@ -73,12 +73,16 @@ if (typeof renderSettings === 'function') renderSettings = (function (orig) { re
 /* ---------- ⟳ updates without surprise reloads ---------- */
 function u12Btn() { return document.querySelector('header [data-act=app-refresh]'); }
 function u12Light() { const b = u12Btn(); if (!b || !U12.ready) return; b.classList.add('update'); b.title = 'A new version is ready — tap to update'; b.innerHTML = `⟳ <b>v${h(u12Mine())}</b><span> → new version ready</span>`; }
-function u12Ready() { U12.ready = true; u12Light(); if (!U12.told) { U12.told = true; toast('New version ready — tap ⟳ to update', 'info'); } if (U12.poll) { clearInterval(U12.poll); U12.poll = null; } }
+function u12Ready() { U12.ready = true; u12Light(); if (!U12.told) { U12.told = true; toast('New version ready — tap ⟳ to update', 'info'); } if (U12.poll) { clearInterval(U12.poll); U12.poll = null; } if (Date.now() - U12.t0 < 120000) u12AskSoon(0); }
+/* v2.65: a new version found while the app is opening → ask (never while something is open, being typed or locked). Later → ⟳ stays lit up */
+function u12AskSoon(n) { if (U12.asked || n > 40) return; const a = document.activeElement; if ((typeof SHEET !== 'undefined' && SHEET) || (typeof CONFIRM !== 'undefined' && CONFIRM) || document.getElementById('loginbox') || (typeof Lock !== 'undefined' && Lock.locked) || (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) { setTimeout(() => u12AskSoon(n + 1), 3000); return; }
+  U12.asked = true; askBox('⟳ New version ready', '<p>There\'s a newer version of the app. Updating takes a few seconds and brings you back to this page.</p>', '⟳ Update now', false, 'Later').then((ok) => { if (ok === true) refreshApp(); else toast('Tap ⟳ at the top when you\'re ready to update', 'info'); }); }
 if (typeof checkLatest === 'function') checkLatest = (function (orig) { return async function () { const r = await orig.apply(this, arguments); if (U12.ready) u12Light(); return r; }; })(checkLatest);
 async function u12Reg() { try { return navigator.serviceWorker ? await navigator.serviceWorker.getRegistration() : null; } catch (e) { return null; } }
 function u12Watch(reg) { if (!reg || reg.u12w) return; reg.u12w = true;
   const chk = () => { if (reg.waiting && navigator.serviceWorker.controller) u12Ready(); };
-  reg.addEventListener('updatefound', () => { const w = reg.installing; if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') chk(); }); }); chk(); }
+  const see = (w) => { if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') chk(); }); };
+  reg.addEventListener('updatefound', () => see(reg.installing)); see(reg.installing); /* one already downloading when the app opened counts too */ chk(); }
 (async function u12SwInit() { if (window.SEED || !('serviceWorker' in navigator) || !location.protocol.startsWith('http')) return; if (!window.APP_READY) { setTimeout(u12SwInit, 300); return; }
   const reg = await u12Reg(); if (reg) u12Watch(reg); setInterval(async () => { const r = await u12Reg(); if (r) { u12Watch(r); try { await r.update(); } catch (e) { } } }, 30 * 60 * 1000); })();
 function u12WaitInstalled(reg, ms) { return new Promise((res) => { const end = Date.now() + ms; const tick = () => { if (reg.waiting) return res(reg.waiting); if (Date.now() > end) return res(null); setTimeout(tick, 500); }; tick(); }); }
